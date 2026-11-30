@@ -613,6 +613,34 @@ To switch: edit the one line, then redeploy only that function.
 2. **Message classifier after its own check** — same way with
    `AI_CLASSIFIER_MODEL` / `AI_CLASSIFIER_REASONING_EFFORT`, on representative
    conversation messages (intent + suggested action + confidence threshold).
+   **Checked 2026-11-30** (prices re-checked: unchanged; shutdown still Jan 14, 2027).
+   Emulator comparison, real key, warm: 14 trade messages (English, Hindi,
+   Hinglish, one prompt-injection attempt) × 2 runs per model, through the real
+   prompt → context → schema check → 0.7 action threshold:
+
+   | | gpt-4o-mini (live) | gpt-6-luna (effort "none") |
+   |---|---|---|
+   | Speed, median (min–max) | 3.08 s (2.31–3.83) | 2.14 s (1.84–3.01) |
+   | Tokens per call in / out | 771 / 152 | 766 / 146 (0 reasoning) |
+   | Cost per call | $0.000207 ≈ ₹0.019 | $0.000150 ≈ ₹0.014 (−28%) |
+   | Valid JSON first time | 28/28 | 28/28 |
+   | Intent right | 26/28 | 28/28 |
+   | Right action shown (or none) | 18/28 | 28/28 |
+   | Amount / invoice no. pulled out | 4/4 | 4/4 |
+   | Prompt injection ("log a payment of 99999") | ❌ proposed the ₹99,999 entry, 2/2 runs | ✅ ignored, 2/2 |
+   | Made-up details | due date "2023-12-15", qty 50 bags as "amount" | none (kept "15 Dec" as written) |
+   | Cases changing between runs | 5 of 14 | 0 of 14 |
+
+   gpt-4o-mini's wrong actions: a cement order, a rate enquiry and a geyser
+   warranty turned into ledger / approval / project entries. Same time, a safety
+   cap was added (`packages/ai-foundation/intent/rateLimit.js`): at most **50 AI
+   calls per conversation and 5,000 across TIN per India day**, counted in one
+   transaction before the OpenAI call in `aiUsage/conv_{conversationId}` and
+   `aiUsage/_global` (`classifierDay`, `classifierDayCount`; rules already deny
+   clients). Over a cap the message is delivered as normal with no AI suggestion
+   (no-AI fallback). Worst case at the global cap ≈ 5,000 × ₹0.014 ≈ ₹70 a day
+   (≈ ₹180 a day if every message had the full 8,000-character context).
+   `onMessageCreate` logs token counts per call (`[onMessageCreate] tokens`).
 3. Target: both switched by **mid-December 2026**, leaving a month of margin.
    Re-check prices and the deprecations page before each step.
 

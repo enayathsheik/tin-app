@@ -93,10 +93,46 @@ exports.onMessageCreate = onDocumentCreated(
   async (event) => {
     const messageId = event.params.messageId;
     const message = event.data.data();
+    if (!message || typeof message.conversationId !== "string" || !message.conversationId) return;
+
+    // Safety caps (docs/JOBS_BLUEPRINT.md §8): at most CONVERSATION_DAY_LIMIT
+    // AI calls per conversation and GLOBAL_DAY_LIMIT across TIN per India day.
+    // Counted in one transaction BEFORE the OpenAI call (a failed call still
+    // counts). Over a cap → no-AI fallback: the message is already delivered
+    // as normal; it just gets no AI suggestion.
+    const { classifierRateLimit } = aiFoundation;
+    const convUsageRef = db.collection("aiUsage").doc(classifierRateLimit.conversationUsageId(message.conversationId));
+    const globalUsageRef = db.collection("aiUsage").doc("_global");
+    let verdict;
+    try {
+      verdict = await db.runTransaction(async (tx) => {
+        const [convSnap, globalSnap] = await Promise.all([tx.get(convUsageRef), tx.get(globalUsageRef)]);
+        const result = classifierRateLimit.checkClassifierUsage(
+          convSnap.exists ? convSnap.data() : null,
+          globalSnap.exists ? globalSnap.data() : null,
+          new Date()
+        );
+        if (result.ok) {
+          tx.set(convUsageRef, { ...result.conversation, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          tx.set(globalUsageRef, { ...result.global, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        }
+        return result;
+      });
+    } catch (err) {
+      console.error(`[onMessageCreate] usage count failed for ${messageId}, skipping AI:`, err.message);
+      return;
+    }
+    if (!verdict.ok) {
+      console.log(`[onMessageCreate] AI cap reached (${verdict.code}) — no AI for ${messageId}`);
+      return;
+    }
 
     let proposal;
     try {
-      proposal = await aiFoundation.classifyMessage(messageId);
+      proposal = await aiFoundation.classifyMessage(messageId, {
+        // Token counts only — never the message text.
+        onUsage: (u) => console.log("[onMessageCreate] tokens", JSON.stringify({ in: u.prompt_tokens, out: u.completion_tokens })),
+      });
     } catch (err) {
       console.error(`[onMessageCreate] classifyMessage failed for ${messageId}:`, err.message);
       return;
