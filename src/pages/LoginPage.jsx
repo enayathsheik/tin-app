@@ -7,6 +7,7 @@ import { FEATURES } from "../data/features";
 import { getLevel } from "../utils/helpers";
 import { checkHandleAvailable, claimHandle, findAvailableHandle, isReservedHandle, isValidHandleFormat, suggestHandleBase } from "../utils/handles";
 import { normalizeIndianMobile, phoneToSyntheticEmail, resolveAuthEmail } from "../utils/phoneAuth";
+import { authErrorMessage } from "../utils/loginErrors.js";
 
 // Login for everyone. Sign-up moved to /signup (B1); the register form below is
 // the old one, kept behind FEATURES.oldSignup.
@@ -24,6 +25,9 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotSent, setForgotSent] = useState(false);
   const [forgotPhoneBlocked, setForgotPhoneBlocked] = useState(false);
+  // Part D: errors show on the form (never a browser pop-up).
+  const [formError, setFormError] = useState("");
+  const [forgotError, setForgotError] = useState("");
   // Register-mode identifier method — "email" (unchanged default) or
   // "mobile" (Part 1: mobile signup, no OTP — see src/utils/phoneAuth.js).
   // Contributor (Market Champion) signup keeps its existing work-email-only
@@ -90,9 +94,10 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
   const handleForgotPassword = async () => {
     if (!forgotEmail) return;
     setForgotPhoneBlocked(false);
+    setForgotError("");
     const resolved = resolveAuthEmail(forgotEmail);
     if (resolved.error) {
-      alert(resolved.error);
+      setForgotError(resolved.error);
       return;
     }
     if (resolved.isPhone) {
@@ -103,7 +108,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
       await sendPasswordResetEmail(auth, resolved.email);
       setForgotSent(true);
     } catch(err) {
-      alert("Could not send reset email. Please check the address.");
+      setForgotError(authErrorMessage(err?.code, { fallback: "Could not send the reset email. Please check the address." }));
     }
   };
 
@@ -116,18 +121,19 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
     // (login-by-email, register-by-email, contributor work-email) are byte
     // -identical to before this change — only the two mobile branches are
     // new (see src/utils/phoneAuth.js for the normalisation rule).
+    setFormError("");
     let emailToUse;
     let phoneDigits = null;
     let usedPhoneLogin = false;
     if (mode === "login") {
       const resolved = resolveAuthEmail(email);
-      if (resolved.error) { alert(resolved.error); return; }
+      if (resolved.error) { setFormError(resolved.error); return; }
       emailToUse = resolved.email;
       usedPhoneLogin = resolved.isPhone;
       phoneDigits = resolved.phone || null;
     } else if (isMobileSignup) {
       const digits = normalizeIndianMobile(mobile);
-      if (!digits) { alert("Enter a valid 10-digit mobile number."); return; }
+      if (!digits) { setFormError("Enter a valid 10-digit mobile number."); return; }
       phoneDigits = digits;
       emailToUse = phoneToSyntheticEmail(digits);
     } else {
@@ -136,7 +142,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
 
     const passToUse = pass.trim();
     if (!emailToUse || !passToUse) {
-      alert(mode === "login" ? "Please enter your email or mobile number, and password" : (isMobileSignup ? "Please enter your mobile number and password" : "Please enter email and password"));
+      setFormError(mode === "login" ? "Please enter your email or mobile number, and password" : (isMobileSignup ? "Please enter your mobile number and password" : "Please enter email and password"));
       return;
     }
     setLoading(true);
@@ -208,22 +214,16 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
     } catch(err) {
       // Phone-attempt phrasing never leaks the synthetic email — same
       // Firebase error codes, wording chosen from what THIS attempt used.
-      const isPhoneAttempt = isMobileSignup || usedPhoneLogin;
-      const msg = err.message
-        .replace("Firebase: ", "")
-        .replace("(auth/email-already-in-use)", isPhoneAttempt ? "Mobile number already registered — please sign in." : "Email already registered — please sign in.")
-        .replace("(auth/wrong-password)", "Wrong password.")
-        .replace("(auth/user-not-found)", isPhoneAttempt ? "No account found for this mobile number — please register." : "No account found — please register.")
-        .replace("(auth/invalid-credential)", isPhoneAttempt ? "Invalid mobile number or password." : "Invalid email or password.")
-        .replace("(auth/weak-password)", "Password must be at least 6 characters.");
-      alert(msg);
+      // Part D: shown on the form, worded from the error code (src/utils/loginErrors.js).
+      console.warn("[login] failed:", err?.code || err);
+      setFormError(authErrorMessage(err?.code, { phone: isMobileSignup || usedPhoneLogin }));
     }
     setLoading(false);
   };
 
   const handleSubmit = async () => {
     if (mode === "register" && handleStatus !== "available") {
-      alert("Please choose an available handle before continuing.");
+      setFormError("Please choose an available handle before continuing.");
       return;
     }
     if (mode === "register" && role === "retailer") {
@@ -253,6 +253,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
             <div className="lf"><label>Email or Mobile Number</label><input className="fi" placeholder="your@email.com or 98765 43210" value={forgotEmail} onChange={e => { setForgotEmail(e.target.value); setForgotPhoneBlocked(false); }} /></div>
           </div>
         )}
+        {forgotError && !forgotSent && !forgotPhoneBlocked && <div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:"var(--r)",padding:"10px 14px",fontSize:13,fontWeight:600,color:"#b91c1c",marginBottom:12}}>⚠ {forgotError}</div>}
         {!forgotSent && !forgotPhoneBlocked && <button className="btn-login" onClick={handleForgotPassword}>Send Reset Link →</button>}
         <div className="login-sw" style={{marginTop:14}}><span onClick={() => { setShowForgot(false); setForgotSent(false); setForgotPhoneBlocked(false); }}>← Back to Login</span></div>
       </div>
@@ -375,6 +376,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
           )}
         </div>
 
+        {formError && <div role="alert" style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:"var(--r)",padding:"10px 14px",fontSize:13,fontWeight:600,color:"#b91c1c",marginBottom:12}}>⚠ {formError}</div>}
         <button className="btn-login" onClick={handleSubmit} disabled={loading} style={{opacity:loading?0.7:1}}>
           {loading ? "Please wait..." : mode === "login" ? "Sign In →" : "Create Account →"}
         </button>
@@ -393,7 +395,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
         <div className="login-sw">
           {mode === "login"
             ? FEATURES.oldSignup
-              ? <>New to TIN? <span onClick={() => setMode("register")}>Create account</span></>
+              ? <>New to TIN? <span onClick={() => { setMode("register"); setFormError(""); }}>Create account</span></>
               : <>
                   <div style={{ marginBottom: 8 }}>New to TIN? Create a free account:</div>
                   <div style={{ display: "grid", gap: 8 }}>
@@ -402,7 +404,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
                     ))}
                   </div>
                 </>
-            : <>Already have account? <span onClick={() => setMode("login")}>Sign in</span></>
+            : <>Already have account? <span onClick={() => { setMode("login"); setFormError(""); }}>Sign in</span></>
           }
         </div>
         <div style={{textAlign:"center",marginTop:16,paddingTop:12,borderTop:"1px solid #f0f0f0"}}>

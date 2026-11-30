@@ -41,7 +41,7 @@ import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { HomSystemsPage } from "./pages/hom/HomSystemsPage";
 import { HomAdminTab } from "./pages/hom/HomAdminTab";
-import { FEATURES, isPageEnabled, needsDirectory } from "./data/features";
+import { FEATURES, isPageEnabled, needsDirectory, usesEmployerMenus } from "./data/features";
 import { FloatingJobActions } from "./components/jobs/FloatingJobActions";
 
 export default function App() {
@@ -221,11 +221,13 @@ export default function App() {
   };
 
   const isContrib = user?.role === "contributor";
-  const isRetailer = user?.role === "retailer";
+  // Part D: the old retailer dashboard only while FEATURES.retailerHome is on;
+  // otherwise a retailer gets the employer menus and starts on the Desk.
+  const isRetailer = user?.role === "retailer" && FEATURES.retailerHome;
   const isConsumer = user?.role === "consumer";
   const isContractor = user?.role === "contractor";
   const isArchitect = user?.role === "architect";
-  const isEmployer = user?.role === "employer"; // B1 sign-up "I'm hiring"
+  const isEmployer = usesEmployerMenus(user?.role); // B1 "I'm hiring" + retailers (Part D)
   // B1: after sign-up go back to where they were headed, else their own start page.
   const signupProps = {
     user, pendingPath,
@@ -300,7 +302,7 @@ export default function App() {
             if (u.role === "hom_admin") { navigate("/"); setPage("homSystems"); setPendingPath(null); return; }
             if (pendingPath) { navigate(pendingPath); setPendingPath(null); return; }
             // A business with nowhere else to go starts at its Desk.
-            if (u.role === "employer" && !pendingPage) { navigate("/jobs/desk"); return; }
+            if (usesEmployerMenus(u.role) && !pendingPage) { navigate("/jobs/desk"); return; }
             navigate("/");
             setPage(pendingPage || "home");
             setPendingPage(null);
@@ -408,9 +410,10 @@ export default function App() {
             <Route path="/" element={<>
               {/* L1 Jobs-only launch: hidden pages (src/data/features.js) redirect
                   to /jobs. "add" stays reachable (Post a Job → "List your store")
-                  even though its menu button is hidden, and a retailer keeps
-                  their own dashboard as home. */}
-              {page !== "add" && !isPageEnabled(page) && !(page === "home" && isRetailer) ? <Navigate to="/jobs" replace /> : <>
+                  even though its menu button is hidden. Part D: a business
+                  account's home is the Employer Desk; a retailer keeps the
+                  old dashboard only while FEATURES.retailerHome is on. */}
+              {page !== "add" && !isPageEnabled(page) && !(page === "home" && isRetailer) ? <Navigate to={page === "home" && isEmployer ? "/jobs/desk" : "/jobs"} replace /> : <>
               {page === "home" && (isRetailer
                 ? <RetailerDashboard user={user} stores={stores} onNavigate={setPage} />
                 : isContrib

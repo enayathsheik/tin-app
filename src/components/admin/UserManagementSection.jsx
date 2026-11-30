@@ -10,6 +10,7 @@ export function UserManagementSection() {
   const [editRole, setEditRole] = useState("");
   const [editStatus, setEditStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(""); // Part D: inline, not alert()
 
   useEffect(() => {
     const loadUsers = async () => {
@@ -35,11 +36,12 @@ export function UserManagementSection() {
 
   const saveEdit = async (uid) => {
     setSaving(true);
+    setSaveError("");
     try {
       await updateDoc(doc(db, "users", uid), { role: editRole, validationStatus: editStatus });
       setUsers(us => us.map(u => u.id === uid ? { ...u, role: editRole, validationStatus: editStatus } : u));
       setEditId(null);
-    } catch(e) { alert("Save failed: " + e.message); }
+    } catch(e) { setSaveError("Save failed: " + e.message); }
     setSaving(false);
   };
 
@@ -63,6 +65,7 @@ export function UserManagementSection() {
           📥 Export to Excel
         </button>
       </div>
+      {saveError && <div role="alert" style={{ color: "#dc2626", fontSize: 13, fontWeight: 600, marginBottom: 10 }}>⚠ {saveError}</div>}
       <div style={{ marginBottom: 14 }}>
         <input className="fi" placeholder="Search by name or email..." value={search} onChange={e => setSearch(e.target.value)} style={{ maxWidth: 360 }} />
       </div>

@@ -7,6 +7,7 @@ import { canChangeHandle, checkHandleAvailable, claimHandle, isReservedHandle, i
 import { CreateOrganizationSection } from "../components/profile/CreateOrganizationSection";
 import { Link } from "react-router-dom";
 import { isTakenDown, jobBadge } from "../utils/jobModeration.js";
+import { safeHref, socialHref } from "../utils/links.js";
 
 export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
   const lv = getLevel(user.points);
@@ -51,6 +52,7 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
   const [newHandleStatus, setNewHandleStatus] = useState("idle"); // idle|checking|available|taken|invalid|reserved
   const [handleSaving, setHandleSaving] = useState(false);
   const [handleSaved, setHandleSaved] = useState(false);
+  const [handleError, setHandleError] = useState(""); // Part D: shown inline, not alert()
 
   useEffect(() => {
     if (!showHandleEdit) return;
@@ -75,6 +77,7 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
   const handleSaveHandle = async () => {
     if (newHandleStatus !== "available") return;
     setHandleSaving(true);
+    setHandleError("");
     try {
       await claimHandle(user.uid, newHandle, {
         role: user.role, displayName: user.name, city: user.city || "", photoUrl: user.photoUrl || null,
@@ -87,7 +90,7 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
       setShowHandleEdit(false);
       setTimeout(() => setHandleSaved(false), 3000);
     } catch (e) {
-      alert(e.message || "Could not change handle. Please try again.");
+      setHandleError(e.message || "Could not change handle. Please try again.");
     }
     setHandleSaving(false);
   };
@@ -132,9 +135,9 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
           {/* SOCIAL LINKS DISPLAY */}
           {!editing && (
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
-              {(user.linkedin||profileForm.linkedin) && <a href={(user.linkedin||profileForm.linkedin).startsWith("http")?(user.linkedin||profileForm.linkedin):`https://${user.linkedin||profileForm.linkedin}`} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#EFF6FF",border:"1px solid #BFDBFE",color:"#1D4ED8",fontSize:12,fontWeight:700,textDecoration:"none"}}>🔗 LinkedIn</a>}
-              {(user.instagram||profileForm.instagram) && <a href={`https://instagram.com/${(user.instagram||profileForm.instagram).replace("@","")}`} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#FDF4FF",border:"1px solid #E9D5FF",color:"#7C3AED",fontSize:12,fontWeight:700,textDecoration:"none"}}>📸 Instagram</a>}
-              {(user.youtube||profileForm.youtube) && <a href={(user.youtube||profileForm.youtube).startsWith("http")?(user.youtube||profileForm.youtube):`https://${user.youtube||profileForm.youtube}`} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#FFF1F2",border:"1px solid #FECDD3",color:"#BE123C",fontSize:12,fontWeight:700,textDecoration:"none"}}>▶ YouTube</a>}
+              {safeHref(user.linkedin||profileForm.linkedin) && <a href={safeHref(user.linkedin||profileForm.linkedin)} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#EFF6FF",border:"1px solid #BFDBFE",color:"#1D4ED8",fontSize:12,fontWeight:700,textDecoration:"none"}}>🔗 LinkedIn</a>}
+              {socialHref("instagram", user.instagram||profileForm.instagram) && <a href={socialHref("instagram", user.instagram||profileForm.instagram)} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#FDF4FF",border:"1px solid #E9D5FF",color:"#7C3AED",fontSize:12,fontWeight:700,textDecoration:"none"}}>📸 Instagram</a>}
+              {safeHref(user.youtube||profileForm.youtube) && <a href={safeHref(user.youtube||profileForm.youtube)} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",borderRadius:20,background:"#FFF1F2",border:"1px solid #FECDD3",color:"#BE123C",fontSize:12,fontWeight:700,textDecoration:"none"}}>▶ YouTube</a>}
             </div>
           )}
 
@@ -236,6 +239,7 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
               </div>
             )}
             {handleSaved && <span style={{ marginTop: 8, display: "inline-block", color: "#16a34a", fontSize: 13, fontWeight: 600 }}>✓ Handle updated!</span>}
+            {handleError && <div role="alert" style={{ marginTop: 8, color: "#dc2626", fontSize: 13, fontWeight: 600 }}>⚠ {handleError}</div>}
           </div>
         </div>
         <div className="prog-sec">

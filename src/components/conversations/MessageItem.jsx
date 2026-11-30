@@ -1,3 +1,4 @@
+import { safeHref } from "../../utils/links.js";
 // Switches on message.type. Unknown/future types render a safe fallback
 // instead of crashing — never assume a type not in this switch.
 export function MessageItem({ message, isOwn }) {
@@ -49,7 +50,7 @@ function ImageBubble({ message, isOwn }) {
   return (
     <div style={{ display: "flex", justifyContent: isOwn ? "flex-end" : "flex-start", marginBottom: 8 }}>
       <div style={{ maxWidth: "72%" }}>
-        <a href={attachment.url} target="_blank" rel="noreferrer">
+        <a href={safeHref(attachment.url) || undefined} target="_blank" rel="noreferrer">
           <img src={attachment.url} alt={attachment.name || "Image"} style={{ maxWidth: "100%", maxHeight: 240, borderRadius: 12, display: "block", border: "1px solid #e0e0e0" }} />
         </a>
         {message.text && (
@@ -66,7 +67,7 @@ function FileBubble({ message, isOwn }) {
   return (
     <div style={{ display: "flex", justifyContent: isOwn ? "flex-end" : "flex-start", marginBottom: 8 }}>
       <a
-        href={attachment.url}
+        href={safeHref(attachment.url) || undefined}
         target="_blank"
         rel="noreferrer"
         style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: "72%", padding: "8px 12px", borderRadius: 14, background: "#fff", border: "1px solid #e0e0e0", textDecoration: "none", color: "#080808" }}
@@ -86,7 +87,7 @@ function ReferenceBubble({ message, isOwn }) {
   return (
     <div style={{ display: "flex", justifyContent: isOwn ? "flex-end" : "flex-start", marginBottom: 8 }}>
       <a
-        href={attachment?.url || "#"}
+        href={safeHref(attachment?.url, { allowPath: true }) || undefined}
         target="_blank"
         rel="noreferrer"
         style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: "72%", padding: "8px 12px", borderRadius: 14, background: "#fff8f5", border: "1px solid #fde0d0", textDecoration: "none", color: "#080808" }}

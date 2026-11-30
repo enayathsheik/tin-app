@@ -4,6 +4,8 @@ import { db } from "../firebase/config";
 import { CATEGORY_TREE, BUSINESS_TYPES } from "../data/constants";
 import { ConfidenceBar } from "../components/shared/ConfidenceBar";
 import { submitStoreClaim } from "../lib/storeClaims";
+import { FEATURES } from "../data/features";
+import { safeHref, socialHref } from "../utils/links.js";
 
 export function DiscoveryPage({ stores, selectedCity, user, isGuest, onRequireLogin, initialBusinessType }) {
   const [search, setSearch] = useState("");
@@ -102,7 +104,8 @@ export function DiscoveryPage({ stores, selectedCity, user, isGuest, onRequireLo
     "This market cluster is growing — 3 new stores added this week.",
   ].filter(Boolean);
 
-  const SUGGESTED_EVENTS = [
+  // Part D: sample events, shown only while FEATURES.events is on.
+  const SUGGESTED_EVENTS = !FEATURES.events ? [] : [
     { icon: "🏢", name: "Dealer Meet — Mumbai North", date: "Jun 22", type: "Dealer Meet", city: selectedCity || "Mumbai" },
     { icon: "🎨", name: "Architect & Design Conclave", date: "Jun 28", type: "Architect Meet", city: selectedCity || "Mumbai" },
     { icon: "🏛", name: "ACETECH Mumbai 2025", date: "Jul 10", type: "Trade Exhibition", city: selectedCity || "Mumbai" },
@@ -213,7 +216,8 @@ export function DiscoveryPage({ stores, selectedCity, user, isGuest, onRequireLo
           ))}
         </div>
 
-        {/* SUGGESTED EVENTS */}
+        {/* SUGGESTED EVENTS (Part D: FEATURES.events) */}
+        {SUGGESTED_EVENTS.length > 0 && (
         <div style={{background:"var(--s1)",border:"1px solid var(--b2)",borderRadius:"var(--r)",padding:"14px 16px",marginBottom:12}}>
           <div style={{fontWeight:700,fontSize:13,color:"var(--t1)",marginBottom:10}}>📅 Suggested Events Near You</div>
           {SUGGESTED_EVENTS.map((ev,i) => (
@@ -230,6 +234,7 @@ export function DiscoveryPage({ stores, selectedCity, user, isGuest, onRequireLo
             </div>
           ))}
         </div>
+        )}
 
         {/* QUICK JUMP TO DATABASE */}
         <div style={{textAlign:"center",padding:"16px 0"}}>
@@ -367,8 +372,8 @@ export function DiscoveryPage({ stores, selectedCity, user, isGuest, onRequireLo
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
               {selected.phone&&<a href={`tel:${selected.phone}`} style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",fontSize:12,fontWeight:700,textDecoration:"none"}}>📞 Call</a>}
               {selected.whatsapp&&<a href={`https://wa.me/91${selected.whatsapp}`} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#f0fdf4",border:"1px solid #bbf7d0",color:"#16a34a",fontSize:12,fontWeight:700,textDecoration:"none"}}>💬 WhatsApp</a>}
-              {selected.instagram&&<a href={`https://instagram.com/${selected.instagram.replace("@","")}`} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#fdf4ff",border:"1px solid #e9d5ff",color:"#7c3aed",fontSize:12,fontWeight:700,textDecoration:"none"}}>📸 Instagram</a>}
-              {selected.website&&<a href={selected.website} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#f8fafc",border:"1px solid #e2e8f0",color:"#080808",fontSize:12,fontWeight:700,textDecoration:"none"}}>🌐 Website</a>}
+              {socialHref("instagram", selected.instagram)&&<a href={socialHref("instagram", selected.instagram)} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#fdf4ff",border:"1px solid #e9d5ff",color:"#7c3aed",fontSize:12,fontWeight:700,textDecoration:"none"}}>📸 Instagram</a>}
+              {safeHref(selected.website)&&<a href={safeHref(selected.website)} target="_blank" rel="noreferrer" style={{display:"flex",alignItems:"center",gap:5,padding:"7px 14px",borderRadius:8,background:"#f8fafc",border:"1px solid #e2e8f0",color:"#080808",fontSize:12,fontWeight:700,textDecoration:"none"}}>🌐 Website</a>}
             </div>
 
             {/* ADDRESS */}

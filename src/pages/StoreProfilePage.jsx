@@ -6,8 +6,15 @@ import { db } from "../firebase/config";
 import { StoreOpenJobs } from "../components/jobs/StoreOpenJobs";
 import { fetchStoreOpenJobs } from "../lib/jobsPost";
 import { isStorePublic } from "../utils/storeVisibility";
+import { safeHref, socialHref } from "../utils/links.js";
 
 const SITE_URL = "https://tinit.in";
+// [field, label, background, border, text colour]
+const SOCIAL_BUTTONS = [
+  ["instagram", "📸 Instagram", "#fdf4ff", "#e9d5ff", "#7c3aed"],
+  ["facebook", "📘 Facebook", "#eff6ff", "#bfdbfe", "#1d4ed8"],
+  ["googleBusiness", "📍 Google", "#f0fdf4", "#bbf7d0", "#15803d"],
+];
 const truncate = (str, len) => (str && str.length > len ? str.slice(0, len - 1).trimEnd() + "…" : str || "");
 
 // See JobDetailPage.jsx for why this cleanup is needed — index.html's static
@@ -153,8 +160,12 @@ export function StoreProfilePage({ user }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
           {store.phone && <a href={`tel:${store.phone}`} style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#16a34a", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>📞 Call</a>}
           {store.whatsapp && <a href={`https://wa.me/91${store.whatsapp}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#16a34a", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>💬 WhatsApp</a>}
-          {store.instagram && <a href={`https://instagram.com/${store.instagram.replace("@", "")}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: "#fdf4ff", border: "1px solid #e9d5ff", color: "#7c3aed", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>📸 Instagram</a>}
-          {store.website && <a href={store.website} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", color: "#080808", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>🌐 Website</a>}
+          {/* Part D: http(s) links only (src/utils/links.js). No follower counts or ratings. */}
+          {SOCIAL_BUTTONS.map(([kind, label, bg, border, color]) => {
+            const href = socialHref(kind, store[kind]);
+            return href && <a key={kind} href={href} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: bg, border: `1px solid ${border}`, color, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>{label}</a>;
+          })}
+          {safeHref(store.website) && <a href={safeHref(store.website)} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", color: "#080808", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>🌐 Website</a>}
         </div>
 
         {/* ADDRESS */}

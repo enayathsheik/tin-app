@@ -10,9 +10,10 @@ import { BUSINESS_TYPES, CITIES, STATES } from "../data/constants";
 import { Field } from "../components/jobs/WizardFields";
 import { btnOutline, btnPrimary, card, heading } from "../components/jobs/jobsStyle";
 import { isValidGstin, isValidIndianMobile, normalisePhone } from "../utils/storeClaim.js";
+import { SOCIAL_FIELDS, SOCIAL_SITES, safeHref, socialHref, socialLinkError } from "../utils/links.js";
 
 const EDITABLE_FIELDS = ["storeName", "businessType", "about", "ownerName", "phone", "whatsapp", "email",
-  "address", "city", "state", "pincode", "gst", "brands", "website", "instagram"];
+  "address", "city", "state", "pincode", "gst", "brands", "website", ...SOCIAL_FIELDS];
 
 export function StoreEditPage({ user, isGuest, onRequireLogin }) {
   const { storeId } = useParams();
@@ -32,7 +33,10 @@ export function StoreEditPage({ user, isGuest, onRequireLogin }) {
       if (!snap.exists()) { setState({ loading: false, error: "This store couldn't be found.", store: null }); return; }
       const store = { id: snap.id, ...snap.data() };
       if (store.contributorId !== uid) { setState({ loading: false, error: "Only the owner of this business can edit its profile.", store: null }); return; }
-      setForm(Object.fromEntries(EDITABLE_FIELDS.map(k => [k, store[k] ?? ""])));
+      const loaded = Object.fromEntries(EDITABLE_FIELDS.map(k => [k, store[k] ?? ""]));
+      // An old Instagram handle ("@shop") opens as its full link, so it passes the link check.
+      if (loaded.instagram) loaded.instagram = socialHref("instagram", loaded.instagram) || loaded.instagram;
+      setForm(loaded);
       setState({ loading: false, error: "", store });
     }).catch(e => {
       console.error("[store-edit] load failed:", e);
@@ -69,6 +73,8 @@ export function StoreEditPage({ user, isGuest, onRequireLogin }) {
     if (form.whatsapp && !isValidIndianMobile(form.whatsapp)) errs.whatsapp = "Enter a 10-digit WhatsApp number.";
     if (form.pincode && !/^\d{6}$/.test(form.pincode.trim())) errs.pincode = "Enter a 6-digit pincode.";
     if (form.gst && !isValidGstin(form.gst)) errs.gst = "That GST number doesn't look right (15 characters).";
+    if (form.website.trim() && !safeHref(form.website)) errs.website = "Enter a website address, e.g. https://yourshop.in";
+    for (const k of SOCIAL_FIELDS) { const m = socialLinkError(k, form[k]); if (m) errs[k] = m; }
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true); setSaveError("");
@@ -77,6 +83,7 @@ export function StoreEditPage({ user, isGuest, onRequireLogin }) {
       if (clean.phone) clean.phone = normalisePhone(clean.phone);
       if (clean.whatsapp) clean.whatsapp = normalisePhone(clean.whatsapp);
       clean.gst = clean.gst.toUpperCase();
+      if (clean.website) clean.website = safeHref(clean.website);
       await updateDoc(doc(db, "stores", storeId), { ...clean, updatedAt: serverTimestamp() });
       navigate(`/store/${storeId}`);
     } catch (err) {
@@ -119,8 +126,12 @@ export function StoreEditPage({ user, isGuest, onRequireLogin }) {
           <Field label="Pincode" optional error={errors.pincode}>{input("pincode", { inputMode: "numeric" })}</Field>
           <Field label="GST number" optional error={errors.gst}>{input("gst")}</Field>
           <Field label="Brands you sell or work with" optional>{input("brands")}</Field>
-          <Field label="Website" optional>{input("website")}</Field>
-          <Field label="Instagram" optional>{input("instagram")}</Field>
+          <Field label="Website" optional error={errors.website}>{input("website", { inputMode: "url", placeholder: "https://yourshop.in" })}</Field>
+          {SOCIAL_FIELDS.map(k => (
+            <Field key={k} label={`${SOCIAL_SITES[k].label} link`} optional error={errors[k]} hint={k === "googleBusiness" ? "Open your business on Google Maps, tap Share, and paste the link." : `Paste the link to your page, e.g. ${SOCIAL_SITES[k].example}`}>
+              {input(k, { inputMode: "url", placeholder: SOCIAL_SITES[k].example })}
+            </Field>
+          ))}
         </div>
         {saveError && <div role="alert" style={{ fontSize: 12, color: "#dc2626", margin: "10px 0" }}>⚠ {saveError}</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>

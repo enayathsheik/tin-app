@@ -786,3 +786,39 @@ hiding after reports.
 
 **Future options:** a daily posting limit per account after beta (would need posting to go through a server function);
 automatic hiding after several reports; search shortlisting only for checked jobs or verified businesses.
+
+## 13. Jobs-only focus (owner decision, 30 Nov 2026)
+
+TIN is cut down to TIN Jobs and its admin. Everything else stays in the code, switched off by a flag in
+`src/data/features.js` (flip to `true` + redeploy hosting to bring it back). Nothing was deleted.
+
+**Off:** `home`, `discover`, `inspi`, `marketChampion`, `staff`, `deals`, `addStoreMenu` (the Add Store page itself is
+still reached from Post a Job), `oldSignup`, `skilledOtp` (waits on Phone sign-in in the Firebase console), and:
+
+- **`oldAdmin`** (L5): Admin → Dashboard, Market Champion Validation, Duplicate Manager, Enrichment Queue, Suggest
+  Edits, Member Provisioning, All Records, Bulk Upload. The admin panel opens on TIN Jobs Admin; visible: TIN Jobs
+  Admin, Jobs Review, Reports (= Jobs Review → Reports), Business Claims, User Management, Pricing, Launch tools.
+  Inspi Review follows `inspi`. Menu: `src/utils/adminNav.js`.
+- **Reads (L5):** the whole stores directory (~3.4k docs) + Market Champion list load only when `home`, `discover`,
+  `oldAdmin` (admin) or `marketChampion` (Market Champions) is on (`needsDirectory`). TIN Jobs Admin reads only stores
+  added in the app (`contributorId` not the bulk uploader) and verified ones, plus linked / claimed stores by id.
+- **`retailerHome`** (part D): the old retailer "Business Portal" (made-up profile views, follower / rating boxes that
+  never saved, Deals "coming soon"). Retailer accounts now get the employer menus and start on the Employer Desk
+  (`usesEmployerMenus`). Data some retailers saved on their user record from that dashboard stays there, unused.
+- **`events`** (part D): "Exhibitions & Events" sample lists (retailer dashboard, Discover, My Zone).
+
+**Business profile = the store page.** `/store/:id` and its editor `/store/:id/edit` (owner = the store's
+`contributorId`). The Employer Desk shows "Your business page" for an account with a linked store (`user.storeId`).
+The editor takes Instagram, Facebook and Google Business page links, each checked to be a full https link on that
+site (`src/utils/links.js`); the store page shows them as buttons. Every link people type (store website and social
+links, profile links, message attachments) is put in a page only as http(s) — never `javascript:` and the like.
+
+**No browser pop-ups in Jobs flows:** login, forgot password, the old register form, Account → change handle and
+Admin → User Management show errors on the page (`src/utils/loginErrors.js` words the login errors). Pop-ups remain
+only in switched-off screens and in HOM ("Remove?" confirm).
+
+**Later (not built):**
+- **Google rating via Places, later:** show a business's Google rating / review count from the Google Places API
+  next to its Google link (needs an API key, a server function and caching; no follower counts or ratings until then).
+- **Events, later:** admin-managed events with real dates (name, date, venue, city, link); past events hidden
+  automatically; no sample events.

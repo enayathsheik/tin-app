@@ -16,6 +16,7 @@ import { PeopleList } from "./PeopleList";
 import { currentStage, isContactUnlocked, isFinal } from "../../../utils/applications.js";
 import { isTakenDown, isWaiting, takedownReason } from "../../../utils/jobModeration.js";
 import { loadMyPostingBlock } from "../../../lib/jobModeration";
+import { BusinessPageCard } from "./BusinessPageCard";
 
 const small = { minHeight: 40, padding: "0 12px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", textDecoration: "none", display: "inline-flex", alignItems: "center", fontFamily: "inherit" };
 const outline = { ...small, background: "transparent", border: "1px solid var(--b3)", color: "var(--t1)" };
@@ -262,6 +263,7 @@ export function EmployerDesk({ user }) {
           <div style={{ marginTop: 4 }}>You can still pause or close your jobs. If you think this is a mistake, please contact TIN.</div>
         </div>
       )}
+      <BusinessPageCard user={user} />
 
       <div className="desk-kpis" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginBottom: 14 }}>
         {[["Open jobs", counts.openJobs], ["New applicants", counts.newApplicants], ["Interviews this week", counts.interviewsThisWeek], ["To reply", counts.toReply]].map(([l, v]) => (

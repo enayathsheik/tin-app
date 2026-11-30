@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FEATURES } from "../data/features";
 
 export function MyZonePage({ user, stores, onNavigate }) {
   const [tab, setTab] = useState("stores");
@@ -54,7 +55,8 @@ export function MyZonePage({ user, stores, onNavigate }) {
     totalArchitects === 0 && "Add architects & designers to grow your influence network.",
   ].filter(Boolean).slice(0, 3);
 
-  const SUGGESTED_EVENTS = [
+  // Part D: sample events, shown only while FEATURES.events is on.
+  const SUGGESTED_EVENTS = !FEATURES.events ? [] : [
     { icon: "🏢", name: "Dealer Meet — Mumbai North", date: "Jun 22", type: "Dealer Meet" },
     { icon: "🎨", name: "Architect & Design Conclave", date: "Jun 28", type: "Architect Meet" },
     { icon: "🏛", name: "ACETECH Mumbai 2025", date: "Jul 10", type: "Trade Exhibition" },

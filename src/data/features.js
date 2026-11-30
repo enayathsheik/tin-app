@@ -25,7 +25,17 @@ export const FEATURES = {
                          // Enrichment Queue, Suggest Edits, Member Provisioning, All
                          // Records, Bulk Upload — and the full stores + contributors
                          // load at app start that they need. Inspi Review follows `inspi`.
+  retailerHome: false,   // Part D: the old retailer "Business Portal" dashboard (made-up
+                         // stats, social numbers that never saved). Off = retailer accounts
+                         // work like employers and land on the Employer Desk.
+  events: false,         // Part D: "Exhibitions & Events" lists (sample data). Later:
+                         // admin-managed events with real dates (docs/JOBS_BLUEPRINT.md §13).
 };
+
+// Business accounts that get the employer menus and start on the Employer
+// Desk. Retailers too, unless the old dashboard (retailerHome) is on.
+export const usesEmployerMenus = (role, f = FEATURES) =>
+  role === "employer" || (role === "retailer" && !f.retailerHome);
 
 // Does the app need the whole stores directory (~3.4k docs) + the Market
 // Champion list? Only for screens whose flag is on. `role` = user's role.
