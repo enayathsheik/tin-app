@@ -12,6 +12,8 @@ import { TinJobsAdmin } from "../components/admin/jobsAdmin/TinJobsAdmin";
 import { isSuperAdmin } from "../lib/superAdmin";
 import { exportToExcel } from "../utils/exportExcel";
 import { rejectStore, verifyStore } from "../lib/storeVerification";
+import { FEATURES } from "../data/features";
+import { adminNavItems, defaultAdminSection } from "../utils/adminNav.js";
 
 export function AdminDashboard({ stores, contributors, user }) {
   const handleVerify = async (storeId) => {
@@ -20,7 +22,11 @@ export function AdminDashboard({ stores, contributors, user }) {
   const handleReject = async (storeId) => {
     try { alert(await rejectStore(storeId)); } catch(e) { alert("Error: " + e.message); }
   };
-  const [section, setSection] = useState("dashboard");
+  // L5: menu from src/utils/adminNav.js — flagged-off screens aren't listed
+  // and don't render even if `section` names one. Opens on TIN Jobs Admin.
+  const navItems = adminNavItems({ superAdmin: isSuperAdmin(), features: FEATURES });
+  const [section, setSection] = useState(() => defaultAdminSection(navItems));
+  const show = (id) => section === id && navItems.some(n => n.id === id);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [uploadType, setUploadType] = useState("stores");
   const [csvText, setCsvText] = useState("");
@@ -39,25 +45,6 @@ export function AdminDashboard({ stores, contributors, user }) {
 
   const handleCSV = (text) => { setCsvText(text); setPreview(parseCSV(text)); };
 
-  const navItems = [
-    { id: "dashboard", icon: "📊", label: "Dashboard" },
-    ...(isSuperAdmin() ? [{ id: "tinjobs", icon: "🧭", label: "TIN Jobs Admin" }] : []),
-    { id: "validation", icon: "✅", label: "Market Champion Validation" },
-
-    { id: "duplicates", icon: "🔗", label: "Duplicate Manager" },
-    { id: "enrichment", icon: "✨", label: "Enrichment Queue" },
-    { id: "reports", icon: "⚑", label: "Reports" },
-    { id: "claims", icon: "🏷", label: "Business Claims" },
-    { id: "suggestions", icon: "✏️", label: "Suggest Edits" },
-    { id: "inspi", icon: "🖼", label: "Inspi Review" },
-    { id: "jobs", icon: "💼", label: "Jobs Review" },
-    { id: "users", icon: "👥", label: "User Management" },
-    { id: "members", icon: "🤝", label: "Member Provisioning" },
-    { id: "records", icon: "🗂", label: "All Records" },
-    { id: "bulk", icon: "📤", label: "Bulk Upload" },
-    { id: "pricing", icon: "💰", label: "Pricing" },
-    { id: "launch", icon: "🚀", label: "Launch tools" },
-  ];
   const pendingContribs = contributors.filter(c=>c.validationStatus==="pending");
 
   return (
@@ -84,7 +71,7 @@ export function AdminDashboard({ stores, contributors, user }) {
       </div>
       <div className="admin-main">
 
-        {section === "dashboard" && <>
+        {show("dashboard") && <>
           <div className="admin-hd">
             <div className="admin-title">Dashboard</div>
             <div className="admin-sub">Platform overview — Trade Interface Network</div>
@@ -127,9 +114,9 @@ export function AdminDashboard({ stores, contributors, user }) {
           </div>
         </>}
 
-        {section === "tinjobs" && <TinJobsAdmin stores={stores} />}
+        {show("tinjobs") && <TinJobsAdmin />}
 
-        {section === "validation" && <>
+        {show("validation") && <>
           <div className="admin-hd"><div className="admin-title">Market Champion Validation</div><div className="admin-sub">Review and approve Market Champion applications</div></div>
           {pendingContribs.length===0?(
             <div className="val-ok-banner"><span>✓</span><div>No pending validations. All contributors are approved.</div></div>
@@ -160,7 +147,7 @@ export function AdminDashboard({ stores, contributors, user }) {
           ))}
         </>}
 
-        {section === "bulk" && <>
+        {show("bulk") && <>
           <div className="admin-hd">
             <div className="admin-title">Bulk Upload</div>
             <div className="admin-sub">Upload stores, contractors or architects from CSV</div>
@@ -168,23 +155,25 @@ export function AdminDashboard({ stores, contributors, user }) {
           <BulkUploadPanel />
         </>}
 
-        {section === "users" && <UserManagementSection />}
+        {show("users") && <UserManagementSection />}
 
-        {section === "members" && <MemberProvisioningSection user={user} />}
+        {show("members") && <MemberProvisioningSection user={user} />}
 
-        {section === "suggestions" && <AiTestSection />}
+        {show("suggestions") && <AiTestSection />}
 
-        {section === "inspi" && <InspiReviewSection />}
+        {show("inspi") && <InspiReviewSection />}
 
-        {section === "jobs" && <JobsReviewSection />}
+        {show("jobs") && <JobsReviewSection />}
 
-        {section === "claims" && <ClaimsReviewSection user={user} />}
+        {show("reports") && <JobsReviewSection key="reports" initialTab="reports" />}
 
-        {section === "launch" && <LaunchToolsSection />}
+        {show("claims") && <ClaimsReviewSection user={user} />}
 
-        {section === "pricing" && <PricingSection user={user} />}
+        {show("launch") && <LaunchToolsSection />}
 
-        {section === "records" && <>
+        {show("pricing") && <PricingSection user={user} />}
+
+        {show("records") && <>
           <div className="admin-hd" style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
             <div>
               <div className="admin-title">All Records</div>

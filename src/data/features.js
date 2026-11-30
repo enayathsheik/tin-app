@@ -20,7 +20,19 @@ export const FEATURES = {
   deals: false,          // Deals
   addStoreMenu: false,   // "+ Add Store" menu buttons (the Add Store page itself stays
                          // reachable from Post a Job → "List your store on TIN")
+  oldAdmin: false,       // L5 (TIN Jobs only, 30 Nov 2026): the old admin screens —
+                         // Dashboard, Market Champion Validation, Duplicate Manager,
+                         // Enrichment Queue, Suggest Edits, Member Provisioning, All
+                         // Records, Bulk Upload — and the full stores + contributors
+                         // load at app start that they need. Inspi Review follows `inspi`.
 };
+
+// Does the app need the whole stores directory (~3.4k docs) + the Market
+// Champion list? Only for screens whose flag is on. `role` = user's role.
+export const needsDirectory = (role, f = FEATURES) =>
+  f.home || f.discover
+  || (role === "admin" && f.oldAdmin)
+  || (role === "contributor" && f.marketChampion);
 
 // When the old Home is off, "/" is the Jobs home.
 export const JOBS_ONLY = !FEATURES.home;

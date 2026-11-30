@@ -41,7 +41,7 @@ import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { HomSystemsPage } from "./pages/hom/HomSystemsPage";
 import { HomAdminTab } from "./pages/hom/HomAdminTab";
-import { FEATURES, isPageEnabled } from "./data/features";
+import { FEATURES, isPageEnabled, needsDirectory } from "./data/features";
 import { FloatingJobActions } from "./components/jobs/FloatingJobActions";
 
 export default function App() {
@@ -88,11 +88,11 @@ export default function App() {
   const [storesLoadFailed, setStoresLoadFailed] = useState(false);
   const [contributorsLoadFailed, setContributorsLoadFailed] = useState(false);
 
-  // L2 (Jobs-only launch): the full stores/contributors load feeds only the
-  // hidden marketplace pages, the admin panel and the Market Champion add-store
-  // stats — ~3.4k reads per visit — so it runs only when one of those needs it.
-  const needsStoresData = FEATURES.home || FEATURES.discover
-    || user?.role === "admin" || user?.role === "contributor";
+  // L2/L5 (Jobs-only): the full stores/contributors load (~3.4k reads per
+  // visit) feeds only the hidden marketplace pages, the old admin screens and
+  // Market Champion pages — it runs only when one of their flags is on
+  // (needsDirectory, src/data/features.js). TIN Jobs Admin reads its own stores.
+  const needsStoresData = needsDirectory(user?.role);
 
   // Load real stores from Firestore when needed
   useEffect(() => {

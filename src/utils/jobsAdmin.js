@@ -230,6 +230,11 @@ export function buildEmployers({ users, jobRows, stores = {} }) {
 export const BUSINESS_STATES = [["approved", "Approved"], ["pending", "Pending approval"], ["rejected", "Rejected"], ["none", "Not verified"]];
 export const businessStateLabel = (k) => BUSINESS_STATES.find(([x]) => x === k)?.[1] || k;
 
+// contributorId values on bulk-imported stores (BulkUploadPanel writes the
+// signed-in admin's uid, or "admin"). Stores with any other contributorId
+// were added through the app. Max 10 for Firestore "not-in".
+export const bulkUploaderIds = (uid) => [...new Set([uid, "admin"].filter(x => typeof x === "string" && x))];
+
 // Stores this dashboard needs, out of the whole directory.
 export const isBusinessStore = (x) => !!x && x.type !== "individual"
   && (!isImportedStore(x) || x.verificationStatus === "verified" || !!x.claimedByUid);

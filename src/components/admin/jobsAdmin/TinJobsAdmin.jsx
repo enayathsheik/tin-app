@@ -2,7 +2,7 @@
 // super admin only (src/lib/superAdmin.js decides what's shown; firestore.rules
 // and storage.rules decide what can actually be read). Read-only except
 // approve / reject (OverviewTab) and job pause / close / delete (JobActions).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isSuperAdmin } from "../../../lib/superAdmin";
 import { loadContacts, loadJobsAdmin, resumeLinks } from "../../../lib/jobsAdmin";
 import {
@@ -21,25 +21,20 @@ import { dash, fmtDate, linkBtn } from "./format";
 
 const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"]];
 
-// `stores` = the directory App.jsx already loaded for the admin.
-export function TinJobsAdmin({ stores }) {
-  return isSuperAdmin() ? <Dashboard stores={stores} /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
+export function TinJobsAdmin() {
+  return isSuperAdmin() ? <Dashboard /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
 }
 
-function Dashboard({ stores: directory }) {
+function Dashboard() {
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState({ key: -1, data: null, error: "" });
   const [tab, setTab] = useState("overview");
   const [filters, setFilters] = useState({ businesses: EMPTY_FILTERS, seekers: EMPTY_FILTERS, jobs: EMPTY_FILTERS });
   const [stack, setStack] = useState([]); // opened candidates / jobs, for Back
   const [decided, setDecided] = useState({}); // approvals just acted on, hidden until the reload
-  // Read at load time only: a directory that arrives later doesn't restart the load.
-  const directoryRef = useRef(directory);
-  useEffect(() => { directoryRef.current = directory; }, [directory]);
-
   useEffect(() => {
     let cancelled = false;
-    loadJobsAdmin(directoryRef.current)
+    loadJobsAdmin()
       .then(data => { if (!cancelled) setLoad({ key: reloadKey, data, error: "" }); })
       .catch(e => {
         console.error("[jobs-admin] load failed:", e);

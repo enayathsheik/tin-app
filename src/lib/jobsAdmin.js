@@ -3,14 +3,15 @@
 // Writes only one thing: deleteJob (admin-only in firestore.rules). Approvals
 // and pause / close reuse storeClaims, storeVerification and employerDesk.
 // Shapes: src/utils/jobsAdmin.js.
-import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "../firebase/config";
 import { contactDocRef, loadApplicants } from "./applications";
 import { closeVacancy } from "./employerDesk";
 import { loadShortlistLimit } from "./shortlist";
 import { closePlan } from "../utils/employerDesk.js";
-import { contactsNeeded, isBusinessStore } from "../utils/jobsAdmin.js";
+import { bulkUploaderIds, contactsNeeded, isBusinessStore } from "../utils/jobsAdmin.js";
+import { adminUid } from "./superAdmin";
 
 const all = async (name) => {
   try {
@@ -37,24 +38,28 @@ export async function loadContacts(appIds) {
   return Object.fromEntries(pairs.filter(([, c]) => c));
 }
 
-// Ids of the stores that count as businesses. The directory has thousands of
-// imported stores and the app has already read them all for the admin
-// (`known`, createdAt as ISO text), so only newer ones are read here.
-async function businessStoreIds(known) {
-  const newest = known.reduce((m, x) => (x.createdAt > m ? x.createdAt : m), "");
-  let rows;
-  if (!newest) rows = await all("stores");
-  else {
-    const snap = await getDocs(query(collection(db, "stores"), where("createdAt", ">", Timestamp.fromDate(new Date(newest)))));
-    rows = [...known, ...snap.docs.map(d => ({ ...d.data(), id: d.id }))];
-  }
-  return rows.filter(isBusinessStore).map(x => x.id);
+// Ids of the stores that count as businesses, without reading the whole
+// directory (L5): the thousands of imported stores all carry the uploader
+// (the admin) as contributorId, so read the stores anyone else added, plus
+// the verified ones. Claimed and account-linked stores are read by id below.
+// (Single-field queries — automatic indexes, no composite index needed.)
+async function businessStoreIds() {
+  const rowsOf = async (q, what) => {
+    try { return (await getDocs(q)).docs.map(d => ({ ...d.data(), id: d.id })); }
+    catch (e) { throw new Error(`Couldn't read ${what}: ${e.message || e}`, { cause: e }); }
+  };
+  const stores = collection(db, "stores");
+  const [added, verified] = await Promise.all([
+    rowsOf(query(stores, where("contributorId", "not-in", bulkUploaderIds(adminUid()))), "added stores"),
+    rowsOf(query(stores, where("verificationStatus", "==", "verified")), "verified stores"),
+  ]);
+  return [...new Set([...added, ...verified].filter(isBusinessStore).map(x => x.id))];
 }
 
-export async function loadJobsAdmin(knownStores = []) {
+export async function loadJobsAdmin() {
   const [users, profiles, privates, jobs, applications, claims, ownIds, limit] = await Promise.all([
     all("users"), all("jobProfiles"), all("jobProfilesPrivate"), all("jobListings"), all("jobApplications"),
-    all("claims"), businessStoreIds(knownStores),
+    all("claims"), businessStoreIds(),
     loadShortlistLimit({ fresh: true }),
   ]);
   const storeIds = [...new Set([...ownIds, ...users.map(u => u.storeId), ...claims.map(c => c.storeId)].filter(id => typeof id === "string" && id))];

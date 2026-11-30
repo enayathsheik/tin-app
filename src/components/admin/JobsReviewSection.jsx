@@ -92,9 +92,10 @@ function JobCard({ j, blocked, act, busy, children }) {
 
 const EMPTY = { newest: { jobs: [], cursor: null, hasMore: false }, reported: [], waiting: [], down: [], blocked: [] };
 
-export function JobsReviewSection() {
+// `initialTab`: Admin → Reports opens this section on "reports".
+export function JobsReviewSection({ initialTab = "new" }) {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState("new");
+  const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
