@@ -5,7 +5,7 @@
 import { readFileSync } from "fs";
 import { beforeAll, afterAll, describe, it } from "vitest";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, setDoc, updateDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { ref, uploadBytes, getBytes, listAll } from "firebase/storage";
 
 // Storage emulator cross-service
@@ -125,5 +125,56 @@ describe("saved profile CV", () => {
   it("owner can upload; others can't", async () => {
     await assertSucceeds(uploadBytes(ref(st(CAND), `resumes/${CAND}/profile/1700000000003_cv.pdf`), file(), { contentType: PDF }));
     await assertFails(uploadBytes(ref(st(STRANGER), `resumes/${CAND}/profile/hack.pdf`), file(), { contentType: PDF }));
+  });
+});
+
+// 1 Dec 2026 live bug: an employer got storage/unauthorized opening a CV after
+// shortlisting. Same document shapes as production (written by
+// shortlistCandidate and by submitApplication + the Desk), real-length ids and
+// a file name with spaces. The live cause was IAM (the Storage service agent
+// lacked roles/firebaserules.firestoreServiceAgent, so firestore.get() in the
+// rule failed) — the emulator can't check IAM, so this proves the rule side.
+describe("live data shape: employer opens a shortlisted candidate's CV", () => {
+  const LIVE_JOB = "apBBQ7VImPMDfdHpIW7X", LIVE_EMP = "Ding5h2zH3eWPUEnceEgeVVIadH9";
+  const SEARCH_CAND = "kjEdK7dG4NbWbaiytlQF0E2Y3yp9", DESK_CAND = "dEskCand7dG4NbWbaiytlQF0E2Y";
+  const cvPath = (uid) => `resumes/${uid}/${LIVE_JOB}/1796111118102_A K Singh CV 2026-May_1_.pdf`;
+  const seedApp = (candUid, app) => testEnv.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, "jobApplications", `${LIVE_JOB}_${candUid}`), app);
+    await setDoc(doc(db, "jobApplications", `${LIVE_JOB}_${candUid}`, "private", "contact"), { applicantPhone: "9999999999", resumePath: cvPath(candUid), resumeFileName: "A K Singh CV 2026-May_1_.pdf", createdAt: serverTimestamp() });
+    await uploadBytes(ref(c.storage(), cvPath(candUid)), file(), { contentType: PDF });
+  });
+
+  beforeAll(async () => {
+    await testEnv.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), "jobListings", LIVE_JOB), {
+      postedByUid: LIVE_EMP, businessName: "HOM SYSTEM INDIA", jobTitle: "Sales Executive", status: "approved", jobStatus: "live", shortlistCount: 1,
+    }));
+  });
+
+  it("Find candidates (shortlistCandidate's shape): the job's employer can open it; others can't", async () => {
+    await seedApp(SEARCH_CAND, {
+      jobId: LIVE_JOB, applicantUid: SEARCH_CAND, message: "", hasCv: true, source: "employer_search",
+      jobSnapshot: { title: "Sales Executive", businessName: "HOM SYSTEM INDIA", city: "" },
+      stage: "shortlisted", stageHistory: [{ stage: "shortlisted", at: Timestamp.now(), by: "employer", byUid: LIVE_EMP }],
+      applicantStatus: "new", contactUnlockedAt: serverTimestamp(), shortlistSlot: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    await assertSucceeds(getBytes(ref(st(LIVE_EMP), cvPath(SEARCH_CAND))));
+    await assertFails(getBytes(ref(st(OTHER_EMP), cvPath(SEARCH_CAND))));
+    await assertFails(getBytes(ref(st(STRANGER), cvPath(SEARCH_CAND))));
+  });
+
+  it("normal application shortlisted in the Desk: locked until shortlisted, then the employer can open it", async () => {
+    await seedApp(DESK_CAND, {
+      jobId: LIVE_JOB, applicantUid: DESK_CAND, message: "", hasCv: true,
+      jobSnapshot: { title: "Sales Executive", businessName: "HOM SYSTEM INDIA", city: "" },
+      stage: "submitted", stageHistory: [{ stage: "submitted", at: Timestamp.now(), by: "candidate", byUid: DESK_CAND }],
+      applicantStatus: "new", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    await assertFails(getBytes(ref(st(LIVE_EMP), cvPath(DESK_CAND))));
+    await testEnv.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), "jobApplications", `${LIVE_JOB}_${DESK_CAND}`), {
+      stage: "shortlisted", contactUnlockedAt: serverTimestamp(), shortlistSlot: 2, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getBytes(ref(st(LIVE_EMP), cvPath(DESK_CAND))));
+    await assertFails(getBytes(ref(st(OTHER_EMP), cvPath(DESK_CAND))));
   });
 });
