@@ -42,15 +42,6 @@ try {
   console.error("Failed to load phoneAccounts.js — phone account functions unavailable:", err);
 }
 
-// HOM Systems functions (approveHomOrder, rejectHomOrder — Block 4) — see
-// hom.js. Same load-and-isolate pattern as ai.js above: a bug in hom.js
-// must not take down pullPlacesData/ai.js/anything else in this entrypoint.
-try {
-  Object.assign(exports, require("./hom"));
-} catch (err) {
-  console.error("Failed to load hom.js — HOM Systems functions unavailable:", err);
-}
-
 // ── PLACES API KEY ───────────────────────────────────────────
 // Secret Manager only, never in code. Set or rotate with
 //   firebase functions:secrets:set PLACES_API_KEY

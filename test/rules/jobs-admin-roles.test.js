@@ -1,5 +1,5 @@
 // Owner decision (23 Nov 2026): "Admin" of TIN Jobs Admin means ONLY the TIN
-// super admin account. Not hom_admin, not a business owner / admin, not staff,
+// super admin account. Not a business owner / admin, not staff,
 // not a users.role of "admin" or any delegated role added later. Proves both
 // halves: the server refuses every read the dashboard makes, and the app
 // doesn't offer or open the page.
@@ -30,7 +30,6 @@ const CVS = [`resumes/${C1}/${JOB}/1_cv.pdf`, `resumes/${C1}/profile/1_cv.pdf`, 
 const COLLECTIONS = ["users", "jobProfiles", "jobProfilesPrivate", "jobListings", "jobApplications"];
 // Every other kind of "admin" there is, with its users/{uid} record.
 const OTHERS = [
-  ["hom_admin", { uid: "jrHom", email: "hom@tinit.in" }, { role: "hom_admin" }],
   ["business owner", { uid: "jrOwner", email: "owner@shop.in" }, { role: "retailer", verificationStatus: "verified", storeId: "jrStore" }],
   ["business admin", { uid: "jrBizAdmin", email: "bizadmin@shop.in" }, { role: "retailer", storeId: "jrStore" }],
   ["business staff (manager)", { uid: "jrStaff", email: "staff@shop.in" }, { role: "contributor" }],

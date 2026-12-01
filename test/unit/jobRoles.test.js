@@ -16,9 +16,8 @@ describe("L3 floating buttons by user type", () => {
     expect(floatingButtonsFor(u, { employer: true, seeker: true })).toEqual({ search: true, post: true });
     expect(floatingButtonsFor(u, { employer: false, seeker: false })).toEqual({ search: true, post: true });
   });
-  it("admin and HOM admin see none", () => {
+  it("admin sees none", () => {
     expect(floatingButtonsFor({ role: "admin" }, null)).toEqual({ search: false, post: false });
-    expect(floatingButtonsFor({ role: "hom_admin" }, null)).toEqual({ search: false, post: false });
   });
   it("a linked business or retailer account counts as employer without a read", () => {
     expect(isEmployerByAccount({ storeId: "s1" })).toBe(true);
@@ -40,7 +39,7 @@ describe("where the buttons appear", () => {
       expect(floatingButtonsPlacement(p)).not.toBeNull());
   });
   it("pages with their own bottom controls don't", () => {
-    ["/signup", "/signup/work", "/signup/hire", "/signup/skilled", "/login/otp", "/jobs/post", "/jobs/abc/edit", "/jobs/profile", "/jobs/desk", "/conversations", "/conversations/x", "/store/s1/edit", "/homsystems"].forEach(p =>
+    ["/signup", "/signup/work", "/signup/hire", "/signup/skilled", "/login/otp", "/jobs/post", "/jobs/abc/edit", "/jobs/profile", "/jobs/desk", "/conversations", "/conversations/x", "/store/s1/edit"].forEach(p =>
       expect(floatingButtonsPlacement(p)).toBeNull());
   });
   it('"/" only on the account profile screen', () => {

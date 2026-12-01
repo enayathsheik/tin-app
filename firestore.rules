@@ -10,9 +10,9 @@ service cloud.firestore {
       // business" badge, storeId which store page their jobs show on, and
       // postingBlocked stops them posting — so only the admin may set them
       // (Jobs redesign phase 3). `role` is self-chosen, but
-      // only from the ordinary account types: hom_admin opens HOM Systems
-      // (isHomAdminRole() below), so only the admin may give it out (S0). An
-      // account that already has another role keeps it on ordinary saves.
+      // only from the ordinary account types; any other value only the admin
+      // may give out (S0). An account that already has another role keeps it
+      // on ordinary saves.
       // Everything else on the doc stays self-editable exactly as before.
       function selfRoleOk() {
         return isAdmin() || request.resource.data.get("role", "consumer") in
@@ -748,169 +748,6 @@ service cloud.firestore {
     }
     // ══ END BUSINESS OBJECTS ═════════════════════════════════
 
-    // ══ HOM SYSTEMS — BLOCK 1 (additive, parallel) ══
-    // Kitchen-shutter microsite: editable catalog + vendor directory +
-    // customer orders + supplier purchase orders. Management writes are
-    // gated on canManageHom() — full TIN admin (isAdmin()) OR the scoped
-    // hom_admin role (isHomAdminRole(), Block 3) — see both functions below.
-
-    // ── CATALOG ── (profiles/colours/glasses/addons/bars/rates — one doc)
-    // Public read: the microsite renders pricing with no auth at all.
-    match /homConfig/{docId} {
-      allow read: if true;
-      allow write: if canManageHom();
-    }
-
-    // ── VENDORS ── (installer/fabricator directory — admin-managed only)
-    match /homVendors/{vendorId} {
-      allow read, write: if canManageHom();
-    }
-
-    // ── ORDERS ── (customer-submitted quote/order requests)
-    // Gated on full-shape validation (isValidHomOrder), a real customer
-    // contact/pincode, at least one cabinet, a pricing snapshot, and a
-    // recognized payment method. Delete stays isAdmin()-only, narrower than
-    // the rest of this block on purpose — nothing in Block 3's hom_admin
-    // workflow (approve/assign/advance status) ever deletes an order, so
-    // there's no reason to hand out that capability.
-    //
-    // BLOCK 5 (additive to Blocks 1-4): browsing/cabinet-building on the
-    // microsite stays fully anonymous — the login gate only appears at
-    // "place order" (see src/pages/hom/HomBuilder.jsx) — but the create
-    // itself now requires a signed-in TIN account (mobile or email, see
-    // src/utils/phoneAuth.js) and stamps request.auth.uid onto the order as
-    // ownerUid. This supersedes the earlier "the microsite has no auth"
-    // read/write reasoning below — every order now has a real owner uid to
-    // scope both a narrower attachments-update and an optional owner read
-    // to. See test/rules/hom-payment.test.js and test/rules/hom.test.js for
-    // the proof.
-    //
-    // BLOCK 4: status becomes "confirmed" either via a COD approval
-    // (canManageHom() staff, below — see src/utils/homAdmin.js's
-    // approveAndAssignOrder) or, in a future block, via a verified online
-    // payment written server-side with the Admin SDK (bypasses these rules
-    // entirely, as every Cloud Function write does) — online payment itself
-    // is parked (TODO(block4-payment), no gateway wired up yet). Either
-    // way, no client-writable path below can set status or paymentStatus at
-    // all: the public branch is hard-scoped to
-    // affectedKeys().hasOnly(['attachments']), and canManageHom() (the only
-    // other write path) is restricted to trusted staff, not the customer
-    // flow. See test/rules/hom-payment.test.js for the proof.
-    match /homOrders/{orderId} {
-      // BLOCK 5: ownerUid must be the caller's own uid — a client can never
-      // create an order on someone else's behalf. isValidHomOrder is
-      // unchanged from Block 1 (still validates customer/cabinets/pricing/
-      // paymentMethod); the auth + ownership check is additive alongside it.
-      allow create: if request.auth != null
-        && request.resource.data.get('ownerUid', null) == request.auth.uid
-        && isValidHomOrder(request.resource.data);
-      // BLOCK 2 (additive to Block 1): the microsite uploads reference
-      // attachments to Storage AFTER the order doc already exists (it needs
-      // the real orderId as the storage path), so it must come back and
-      // patch attachments[] onto its own just-created doc. BLOCK 5 narrows
-      // this from "anyone" to "the order's own owner" now that every order
-      // has one — request.auth.uid must equal resource.data.ownerUid. Still
-      // scoped to exactly the attachments key
-      // (diff().affectedKeys().hasOnly, per the project's standing
-      // write-scoping convention — see jobListings/jobApplications above),
-      // and to the single transition from empty to populated
-      // (resource.data.get('attachments', []).size() == 0) — so this path
-      // can set attachments exactly once per order, only for its owner, and
-      // can never touch pricing/status/customer data. BLOCK 3 (additive to
-      // Block 2): the admin/hom_admin branch (canManageHom()) is what
-      // actually drives the order lifecycle — approve/reject, vendor
-      // assignment, status advance — the owner-attachments branch alongside
-      // it is otherwise unchanged from Block 2.
-      allow update: if canManageHom()
-        || (
-          resource != null
-          && request.auth != null
-          && request.auth.uid == resource.data.get('ownerUid', null)
-          && resource.data.get('attachments', []).size() == 0
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attachments'])
-          && request.resource.data.attachments is list
-        );
-      // BLOCK 5: an owner may also read back their own order (e.g. a future
-      // "my orders" view or the post-purchase confirmation screen) —
-      // resource == null guarded first, same defensive idiom as
-      // canReadBusinessObject above, so a get() on a nonexistent order
-      // resolves to "not found" rather than a rules-evaluation error.
-      // Block 3's admin/hom_admin queue read is unchanged.
-      allow read: if canManageHom()
-        || (resource != null && request.auth != null && resource.data.get('ownerUid', null) == request.auth.uid);
-      allow delete: if isAdmin();
-    }
-
-    // ── SUPPLIER ORDERS ── (admin's own purchase orders to profile/glass suppliers)
-    match /homSupplierOrders/{docId} {
-      allow read, write: if canManageHom();
-    }
-
-    // .get(key, default) throughout — same defensive idiom as
-    // canReadBusinessObject above — a client-submitted request.resource.data
-    // may simply omit a key instead of sending it null, and bare dot-access
-    // on an absent map key throws a rules evaluation error instead of
-    // failing validation cleanly.
-    function isValidHomOrder(data) {
-      let customer = data.get('customer', null);
-      return customer is map
-        && customer.get('name', '') is string && customer.name.size() > 0
-        && customer.get('phone', '') is string && customer.phone.size() > 0
-        // Pincode is OPTIONAL: '' passes (nothing entered); a non-empty
-        // value must still be a real 6-digit pincode. Same relaxation,
-        // for the same reason, on isValidHomOrderSite's address.pincode
-        // below. Bare `customer.pincode` dot-access after the .get() check
-        // still throws on a truly absent key (see the .get(key, default)
-        // comment above this function) — so re-.get() it here too rather
-        // than dot-accessing the already-checked value.
-        && customer.get('pincode', '') is string
-        && (customer.get('pincode', '') == '' || customer.get('pincode', '').matches('^[0-9]{6}$'))
-        && data.get('cabinets', []) is list && data.cabinets.size() > 0
-        && data.get('pricingSnapshot', null) is map
-        && data.get('paymentMethod', '') in ['online', 'cod']
-        && isValidHomOrderSites(data.get('sites', []));
-    }
-
-    // ── BLOCK 6: multi-site delivery (additive) ──
-    // `sites` is OPTIONAL — .get('sites', []) defaults to an empty list, so
-    // this is a pure no-op (trivially valid) for any write that omits it
-    // entirely, which is exactly what lets a doc from before this field
-    // existed keep satisfying isValidHomOrder unchanged. When present, every
-    // entry must carry a real 6-digit pincode — same rule as the top-level
-    // customer.pincode above, just per-site. Firestore rules have no
-    // general-purpose loop/`.every()` over arbitrary-length lists, so this
-    // is the standard bounded-unroll idiom: check up to MAX_HOM_SITES
-    // entries, each guarded by sites.size() so indexing past the real
-    // length never happens. 10 sites is far beyond anything the microsite's
-    // UI drives a customer to today (see HomBuilder.jsx) — a generous,
-    // deliberately-fixed cap, not a real expected maximum.
-    function isValidHomOrderSites(sites) {
-      return sites is list && sites.size() <= 10
-        && (sites.size() < 1 || isValidHomOrderSite(sites[0]))
-        && (sites.size() < 2 || isValidHomOrderSite(sites[1]))
-        && (sites.size() < 3 || isValidHomOrderSite(sites[2]))
-        && (sites.size() < 4 || isValidHomOrderSite(sites[3]))
-        && (sites.size() < 5 || isValidHomOrderSite(sites[4]))
-        && (sites.size() < 6 || isValidHomOrderSite(sites[5]))
-        && (sites.size() < 7 || isValidHomOrderSite(sites[6]))
-        && (sites.size() < 8 || isValidHomOrderSite(sites[7]))
-        && (sites.size() < 9 || isValidHomOrderSite(sites[8]))
-        && (sites.size() < 10 || isValidHomOrderSite(sites[9]));
-    }
-
-    function isValidHomOrderSite(site) {
-      return site is map
-        && site.get('siteId', '') is string && site.siteId.size() > 0
-        && site.get('label', '') is string && site.label.size() > 0
-        && site.get('address', null) is map
-        // Optional, same relaxation (and the same re-.get() to avoid a
-        // bare-dot-access error on a truly absent key) as isValidHomOrder's
-        // customer.pincode.
-        && site.address.get('pincode', '') is string
-        && (site.address.get('pincode', '') == '' || site.address.get('pincode', '').matches('^[0-9]{6}$'));
-    }
-    // ══ END HOM SYSTEMS — BLOCK 1 ═══════════════════════════════
-
     // L10/L9: admin-set launch config (config/pricing). Public read so the
     // screens can show limits and prices; only the TIN admin writes.
     match /config/{docId} {
@@ -972,29 +809,6 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null &&
         request.auth.token.email == "enayathsheik@gmail.com";
-    }
-
-    // ── HOM SYSTEMS SCOPED ADMIN (Block 3) ──
-    // Same mechanism the rest of the app already uses for roles: a plain
-    // `role` field on the user's own users/{uid} doc (see App.jsx's existing
-    // profile.role handling) — hom_admin is just another value alongside
-    // consumer/retailer/contractor/architect/contributor, not a new roles
-    // system. exists() is checked before get() since a brand-new auth user
-    // may not have a users/{uid} doc yet (same defensive shape as
-    // isActiveMemberOf above) — reading .data off a nonexistent doc would
-    // throw a rules evaluation error rather than cleanly resolving to "not
-    // hom_admin".
-    function isHomAdminRole() {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'hom_admin';
-    }
-
-    // Every HOM Systems management write in this file is gated on this,
-    // not on isAdmin() or isHomAdminRole() directly — the single call site
-    // to widen if a third way to manage HOM Systems is ever added.
-    function canManageHom() {
-      return isAdmin() || isHomAdminRole();
     }
 
     function isConversationParticipant(conversationId) {

@@ -31,7 +31,7 @@ describe("usesEmployerMenus (retailers land on the Employer Desk)", () => {
     expect(FEATURES.retailerHome).toBe(false);
     expect(usesEmployerMenus("employer")).toBe(true);
     expect(usesEmployerMenus("retailer")).toBe(true);
-    for (const r of ["jobseeker", "admin", "hom_admin", "contributor", undefined]) expect(usesEmployerMenus(r)).toBe(false);
+    for (const r of ["jobseeker", "admin", "contributor", undefined]) expect(usesEmployerMenus(r)).toBe(false);
   });
   it("retailerHome on: retailers get the old dashboard again", () => {
     expect(usesEmployerMenus("retailer", { retailerHome: true })).toBe(false);

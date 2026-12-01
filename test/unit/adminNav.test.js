@@ -39,7 +39,7 @@ describe("admin menu (L5 TIN Jobs only)", () => {
 
 describe("needsDirectory (full stores + contributors load)", () => {
   it("launch flags: nobody loads it", () => {
-    for (const role of [undefined, "admin", "contributor", "retailer", "employer", "jobseeker", "hom_admin"]) {
+    for (const role of [undefined, "admin", "contributor", "retailer", "employer", "jobseeker"]) {
       expect(needsDirectory(role)).toBeFalsy();
     }
   });

@@ -75,7 +75,7 @@ describe("a phone account (no email)", () => {
   it("can't read or change anyone else, search candidates, or touch admin things", async () => {
     for (const p of [["users", OTHER], ["jobProfiles", OTHER], ["jobProfilesPrivate", OTHER]]) await assertFails(getDoc(doc(db(), ...p)));
     for (const c of ["users", "jobProfiles", "jobApplications", "jobReports", "claims"]) await assertFails(getDocs(collection(db(), c)));
-    await assertFails(updateDoc(doc(db(), "users", ME), { role: "hom_admin" }));
+    await assertFails(updateDoc(doc(db(), "users", ME), { role: "admin" }));
     await assertFails(updateDoc(doc(db(), "users", ME), { verificationStatus: "verified" }));
     await assertFails(setDoc(doc(db(), "config", "pricing"), { shortlistLimit: 99 }));
     await assertFails(deleteDoc(doc(db(), "jobListings", JOB)));

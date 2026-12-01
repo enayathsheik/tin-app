@@ -9,12 +9,12 @@ import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, serverTi
 import { stageUpdate } from "../../src/utils/applications.js";
 
 const ADMIN_EMAIL = "enayathsheik@gmail.com";
-const EMP = "jxEmp", CAND = "jxCand", CLAIMANT = "jxClaimant", HOM = "jxHom", FAKE = "jxFake";
+const EMP = "jxEmp", CAND = "jxCand", CLAIMANT = "jxClaimant", STAFF = "jxStaff", FAKE = "jxFake";
 const JOB = "jxJob", APP = `${JOB}_${CAND}`;
 let testEnv;
 const db = (uid, email) => testEnv.authenticatedContext(uid, { email: email || `${uid}@example.com` }).firestore();
 const adminDb = () => db("jxAdmin", ADMIN_EMAIL);
-const OTHERS = [[EMP], [CAND], [CLAIMANT], [HOM], [FAKE, "enayathsheik@gmail.co"]];
+const OTHERS = [[EMP], [CAND], [CLAIMANT], [STAFF], [FAKE, "enayathsheik@gmail.co"]];
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
@@ -27,7 +27,7 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async (c) => {
     const d = c.firestore();
     for (const uid of [EMP, CAND, CLAIMANT]) await setDoc(doc(d, "users", uid), { name: uid, role: "consumer" });
-    await setDoc(doc(d, "users", HOM), { name: "hom", role: "hom_admin" });
+    await setDoc(doc(d, "users", STAFF), { name: "staff", role: "jobs_admin" });
     await setDoc(doc(d, "users", FAKE), { name: "fake", role: "admin" });
     await setDoc(doc(d, "stores", "jxStore"), { storeName: "S", verificationStatus: "community_added", contributorId: EMP, createdAt: new Date("2026-11-20") });
     await setDoc(doc(d, "stores", "jxImp"), { storeName: "I", verificationStatus: "community_added", source: "bulk_upload", contributorId: "x", createdAt: new Date("2026-11-01") });
@@ -74,7 +74,7 @@ describe("approve / reject a business", () => {
     await assertSucceeds(approveClaim(adminDb()));
     await assertSucceeds(updateDoc(doc(adminDb(), "claims", "jxClaim"), { status: "rejected" }));
   });
-  it("nobody else, including the owner, the claimant, hom_admin and an account with role admin", async () => {
+  it("nobody else, including the owner, the claimant, a delegated jobs_admin and an account with role admin", async () => {
     for (const [uid, email] of OTHERS) {
       await assertFails(approveClaim(db(uid, email)));
       await assertFails(updateDoc(doc(db(uid, email), "claims", "jxClaim"), { status: "approved" }));

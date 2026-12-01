@@ -56,7 +56,7 @@ async function oldAccount(phone, uid, core) {
 async function usesPassword(uid, core) {
   const [u, p] = await db.getAll(db.doc(`users/${uid}`), db.doc(`jobProfiles/${uid}`));
   const user = u.exists ? u.data() : {};
-  return core.isEmployerAccount(user) || ["admin", "hom_admin"].includes(user.role) || (p.exists && p.data().lane === "professional");
+  return core.isEmployerAccount(user) || user.role === "admin" || (p.exists && p.data().lane === "professional");
 }
 
 // → { old: "none" | "joinable" | "other" }

@@ -3,10 +3,10 @@
 //  employer (posted a job, linked business, or retailer) → Post a Job
 //  job seeker (job profile or any application)           → Search Jobs
 //  both, or neither yet (new account)                    → both
-//  admin / hom_admin                                     → none
+//  admin                                                 → none
 export function floatingButtonsFor(user, roles) {
   if (!user) return { search: true, post: true };
-  if (user.role === "admin" || user.role === "hom_admin") return { search: false, post: false };
+  if (user.role === "admin") return { search: false, post: false };
   const employer = !!roles?.employer;
   const seeker = !!roles?.seeker;
   if (employer && !seeker) return { search: false, post: true };
@@ -25,9 +25,9 @@ export const isSeekerByAccount = (user) => user?.role === "jobseeker";
 
 // Where the floating buttons appear, and which one is pointless on that page.
 // Left out: pages with their own bottom controls (wizard, profile form, Desk
-// bulk bar, messages, store edit) and the admin/HOM screens.
+// bulk bar, messages, store edit) and the admin screens.
 const LANE_PATHS = ["/jobs/professional", "/jobs/skilled", "/jobs/needed-now"];
-const HIDDEN_PREFIXES = ["/signup", "/login", "/jobs/post", "/jobs/profile", "/jobs/desk", "/conversations", "/homsystems"];
+const HIDDEN_PREFIXES = ["/signup", "/login", "/jobs/post", "/jobs/profile", "/jobs/desk", "/conversations"];
 
 export function floatingButtonsPlacement(pathname, { page } = {}) {
   const p = (pathname || "/").replace(/\/+$/, "") || "/";

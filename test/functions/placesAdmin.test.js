@@ -37,9 +37,9 @@ let admin, others;
 beforeAll(async () => {
   await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
   admin = await signUp(ADMIN_EMAIL);
-  others = [await signUp("someone@test.dev"), await signUp("enayathsheik@gmail.co"), await signUp("role-admin@test.dev"), await signUp("role-hom@test.dev")];
+  others = [await signUp("someone@test.dev"), await signUp("enayathsheik@gmail.co"), await signUp("role-admin@test.dev"), await signUp("role-jobsadmin@test.dev")];
   await put(`users/${others[2].uid}`, { role: { stringValue: "admin" } });
-  await put(`users/${others[3].uid}`, { role: { stringValue: "hom_admin" } });
+  await put(`users/${others[3].uid}`, { role: { stringValue: "jobs_admin" } });
   await put("staged_stores/s0", { storeName: { stringValue: "Staged" } });
 });
 
@@ -50,7 +50,7 @@ describe("Places functions are admin only", () => {
     expect((await call(name, data)).error.status).toBe("UNAUTHENTICATED");
   });
 
-  it.each(CALLS)("%s: refused for every other account, including role admin / hom_admin, and nothing changes", async (name, data) => {
+  it.each(CALLS)("%s: refused for every other account, including role admin / jobs_admin, and nothing changes", async (name, data) => {
     for (const who of others) expect((await call(name, data, who.idToken)).error.status).toBe("PERMISSION_DENIED");
     expect(await exists("pull_jobs/s0job")).toBe(false);
     expect(await exists("staged_stores/s0")).toBe(true);

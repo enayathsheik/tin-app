@@ -61,7 +61,7 @@ export const PAGE_FLAGS = {
 };
 
 // Is this page id visible in menus? Unknown ids (jobs, messages, profile,
-// admin, homSystems, login…) are always visible.
+// admin, login…) are always visible.
 export const isPageEnabled = (id) => {
   const flag = PAGE_FLAGS[id];
   return flag ? FEATURES[flag] !== false : true;

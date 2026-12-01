@@ -89,14 +89,6 @@
       ]
     },
     {
-      "collectionGroup": "homOrders",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "status", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "jobListings",
       "queryScope": "COLLECTION",
       "fields": [

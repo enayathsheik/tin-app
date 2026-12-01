@@ -18,7 +18,7 @@ export function FloatingJobActions({ user, page }) {
   const roles = useJobRoles(user);
   const placement = floatingButtonsPlacement(pathname, { page });
   if (!placement) return null;
-  if (user && !roles && user.role !== "admin" && user.role !== "hom_admin") return null;
+  if (user && !roles && user.role !== "admin") return null;
   const show = floatingButtonsFor(user, roles);
   const search = show.search && !placement.hideSearch;
   const post = show.post;

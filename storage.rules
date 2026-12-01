@@ -43,52 +43,6 @@ service firebase.storage {
       allow write: if request.auth != null && request.resource.size < 25 * 1024 * 1024;
     }
 
-    // ── HOM ORDER ATTACHMENTS ── (Block 2, additive)
-    // Reference drawings/photos the customer attaches to a homOrders order.
-    // The microsite has no auth, so — like the homOrders create rule itself
-    // (see firestore.rules) — write is public, capped by size/type only.
-    // Read stays admin-only: unlike inspi/profiles these aren't meant to be
-    // publicly browsable, and there's no customer uid to scope a narrower
-    // read to. Firestore's homOrders read rule is the actual admin-only
-    // gate on ever discovering a file's download URL in the first place —
-    // this mirrors that same isAdmin() check so the file itself is equally
-    // protected if the URL ever leaks.
-    match /hom/orders/{orderId}/{fileName} {
-      allow read: if isHomAdmin();
-      allow create: if request.resource.size < 15 * 1024 * 1024
-        && (
-          request.resource.contentType.matches('image/.*')
-          || request.resource.contentType == 'application/pdf'
-        );
-      allow update, delete: if isHomAdmin();
-    }
-
-    // ── HOM CATALOG PHOTOS ── (Block 3, additive)
-    // Profile/colour/glass reference photos the admin/hom_admin uploads
-    // while editing homConfig/catalog — the resulting download URL is
-    // stored on that item's photos[] array (see src/utils/homAdmin.js).
-    // Image-only, size-limited, same shape as every other upload rule in
-    // this file. Read is public (not isHomManager()-gated): the microsite
-    // itself renders these photos with no auth at all (see
-    // src/pages/hom/HomBuilder.jsx's PhotoGallery), same as homConfig's
-    // Firestore read rule being public.
-    match /hom/catalog/{itemType}/{itemId}/{fileName} {
-      allow read: if true;
-      allow write: if isHomManager()
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
-    }
-
-    // Block-2's order-attachment read stays exactly isHomAdmin() (master
-    // admin only, unchanged) — this task's own instructions say to keep
-    // that rule intact. isHomManager() is a SEPARATE, wider check (used
-    // only by the new hom/catalog/ path above) so hom_admin gets the
-    // catalogue-management access Block 3 actually asks for, without
-    // touching Block 2's order-attachment behavior at all.
-    function isHomAdmin() {
-      return request.auth != null && request.auth.token.email == "enayathsheik@gmail.com";
-    }
-
     // ── CVs: per job + saved profile CV ── (Jobs redesign phase 4)
     // New CVs live in the job's folder so access can be checked LIVE against
     // that job's application: the candidate, the TIN admin, or the poster of
@@ -140,26 +94,6 @@ service firebase.storage {
     // Mirrors firestore.rules' isAdmin() (the TIN admin account).
     function isTinAdmin() {
       return request.auth != null && request.auth.token.get("email", "") == "enayathsheik@gmail.com";
-    }
-
-    // Mirrors firestore.rules' canManageHom() (isAdmin() OR a `role: 'hom_admin'`
-    // field on the caller's own users/{uid} doc) via a cross-service
-    // firestore.get() read — Storage rules can read Firestore data this way.
-    // (default) is a literal, not a variable — Storage rules cross-service
-    // calls always resolve against the CLI's actual configured project (see
-    // .firebaserc), not any per-request "database" binding; confirmed
-    // empirically against the emulator while building this. exists() first,
-    // same reasoning as firestore.rules' isHomAdminRole(): a brand-new auth
-    // user may have no users/{uid} doc yet, and get() on a path that
-    // doesn't exist throws a rules evaluation error rather than cleanly
-    // resolving to "not hom_admin".
-    function isHomManager() {
-      return isHomAdmin()
-        || (
-          request.auth != null
-          && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
-          && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('role', '') == 'hom_admin'
-        );
     }
 
     match /{allPaths=**} {

@@ -3,6 +3,13 @@
 The contract for every phase of the TIN Jobs redesign. If a later phase needs
 to differ from this document, update this document first, in the same commit.
 
+> **1 Dec 2026 — HOM Systems microsite removed from TIN** (owner decision): the
+> `/homsystems` pages, HOM admin screens, pricing, functions, `homConfig` /
+> `homOrders` / `homVendors` / `homSupplierOrders` and `hom/` Storage rules, and
+> the `hom_admin` role are gone (those collections and folders are now denied by
+> default). `/homsystems` goes to the TIN home page; the handle stays reserved.
+> HOM SYSTEM INDIA remains a normal TIN Jobs employer.
+
 - **Approved design:** `docs/jobs-prototype.html`, used for **features, flows,
   categories and data only**. Its look (dark theme, red accent, fonts, canvas
   art) is **not** used. Every screen is built with TIN's existing styles and
@@ -712,7 +719,7 @@ Items deliberately left out of the launch pack, to do in the first week after la
 Admin panel → **TIN Jobs Admin**, shown only to the TIN super admin (the signed-in
 account's email, `src/lib/superAdmin.js` — not `users.role`, which people can write
 themselves). Owner decision (23 Nov 2026): super admin means that ONE account — not
-hom_admin, business owners/admins, staff, or any delegated role added later
+business owners/admins, staff, or any delegated role added later
 (`test/rules/jobs-admin-roles.test.js`). Summary cards; Overview (businesses waiting for approval, recent
 activity), Businesses, Job Seekers and Jobs tabs with search, filters and Excel download;
 a page per candidate and per job. Read-only except approve / reject and job
@@ -843,7 +850,7 @@ links, profile links, message attachments) is put in a page only as http(s) — 
 
 **No browser pop-ups in Jobs flows:** login, forgot password, the old register form, Account → change handle and
 Admin → User Management show errors on the page (`src/utils/loginErrors.js` words the login errors). Pop-ups remain
-only in switched-off screens and in HOM ("Remove?" confirm).
+only in switched-off screens.
 
 **Later (not built):**
 - **Google rating via Places, later:** show a business's Google rating / review count from the Google Places API

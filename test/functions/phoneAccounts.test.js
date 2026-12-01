@@ -61,7 +61,7 @@ describe("is there an older account?", () => {
     }
   });
   it("businesses, professionals and admins keep their password", async () => {
-    for (const [u, jp] of [[{ role: "employer" }], [{ role: "retailer" }], [{ role: "consumer", storeId: "s" }], [{ role: "contributor", jobBusiness: { name: "A" } }], [{ role: "hom_admin" }], [{ role: "admin" }], [{ role: "jobseeker" }, { lane: "professional" }]]) {
+    for (const [u, jp] of [[{ role: "employer" }], [{ role: "retailer" }], [{ role: "consumer", storeId: "s" }], [{ role: "contributor", jobBusiness: { name: "A" } }], [{ role: "admin" }], [{ role: "jobseeker" }, { lane: "professional" }]]) {
       const p = newPhone(), old = await byPassword(p);
       await db.doc(`users/${old.uid}`).set(u);
       if (jp) await db.doc(`jobProfiles/${old.uid}`).set(jp);

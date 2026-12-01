@@ -39,8 +39,6 @@ import { StoreEditPage } from "./pages/StoreEditPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { ConversationsPage } from "./pages/ConversationsPage";
-import { HomSystemsPage } from "./pages/hom/HomSystemsPage";
-import { HomAdminTab } from "./pages/hom/HomAdminTab";
 import { FEATURES, isPageEnabled, needsDirectory, usesEmployerMenus } from "./data/features";
 import { FloatingJobActions } from "./components/jobs/FloatingJobActions";
 
@@ -48,39 +46,8 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // ══ HOM SYSTEMS microsite (Block 2, additive) ══
-  // homsystems.tinit.in is a separate public, customer-facing product with
-  // no relationship to the TIN app shell (no nav, no auth, no user state) —
-  // it must never render inside <nav className="topbar">/mobile-nav/auth
-  // gating below. Detected two ways: the real subdomain in production
-  // (window.location.hostname), or a /homsystems path for local dev and any
-  // environment where a subdomain isn't wired up (localhost has no
-  // subdomains to test against). This check runs before EVERYTHING else in
-  // this component — including the authLoading spinner — since the
-  // microsite has no auth to wait on.
-  //
-  // Hosting note: no firebase.json change was needed for this — the
-  // existing single-site hosting config's catch-all rewrite ("**" ->
-  // "/index.html") already serves this same SPA bundle for ANY hostname
-  // pointed at it. Wiring the real subdomain is a one-time, non-code step:
-  // add "homsystems.tinit.in" as an additional custom domain to this same
-  // Firebase Hosting site (Firebase Console -> Hosting -> Add custom
-  // domain) and point its DNS at Firebase per the console's instructions —
-  // no second hosting target/site is required since both domains serve the
-  // identical build.
-  //
-  // The actual early return lives further down (right before the
-  // authLoading spinner), AFTER every hook below has been called — this
-  // const is computed here only for that later branch and for the effect
-  // guards immediately below, never used to conditionally skip a hook call
-  // itself (would violate React's rules of hooks, since location.pathname
-  // can change within a single SPA session for the /homsystems dev
-  // fallback, unlike the hostname check which is stable for the life of
-  // the page).
-  const isHomSystemsRoute = typeof window !== "undefined" && (
-    window.location.hostname.startsWith("homsystems.") ||
-    location.pathname.startsWith("/homsystems")
-  );
+  // The HOM Systems microsite was removed from TIN (owner decision, 1 Dec
+  // 2026). /homsystems now falls through to the normal routes below (→ home).
   const [user, setUser] = useState(null);
   const [page, setPage] = useState("home");
   const [stores, setStores] = useState(MOCK_STORES);
@@ -96,9 +63,6 @@ export default function App() {
 
   // Load real stores from Firestore when needed
   useEffect(() => {
-    // homsystems has no use for TIN's stores/contributors data — skip the
-    // reads rather than pay for them on every microsite page load.
-    if (isHomSystemsRoute) return;
     if (!needsStoresData) return;
     const loadStores = async () => {
       try {
@@ -152,9 +116,6 @@ export default function App() {
 
   // Persistent login — check auth state on mount
   useEffect(() => {
-    // homsystems has no auth at all — see the early return before the
-    // authLoading spinner check below, which this component never reaches.
-    if (isHomSystemsRoute) return;
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         try {
@@ -164,7 +125,7 @@ export default function App() {
             const isAdminEmail = firebaseUser.email === "enayathsheik@gmail.com";
             const finalProfile = isAdminEmail ? { ...profile, role: "admin" } : profile;
             setUser({ ...finalProfile, uid: firebaseUser.uid });
-            setPage(isAdminEmail ? "admin" : (profile.role === "admin" ? "admin" : (profile.role === "hom_admin" ? "homSystems" : "home")));
+            setPage(isAdminEmail ? "admin" : (profile.role === "admin" ? "admin" : "home"));
             // Identity-first (Phase 1): solo-org bootstrap is no longer
             // automatic on login — a personal inbox needs no org membership
             // at all (see firestore.rules canReadConversation, context ==
@@ -245,12 +206,7 @@ export default function App() {
         ["login","Login"],
       ]
     : user.role === "admin"
-    ? [["admin","Admin Panel"],["inspi","Browse Inspi"],["jobs","Browse Jobs"],["messages","Messages"],["homSystems","HOM Systems"]]
-    // hom_admin (Block 3): a scoped role, not a full TIN admin — sees ONLY
-    // the HOM Systems tab, nothing else in TIN (mirrored in mobile-nav and
-    // the login-routing effect below).
-    : user.role === "hom_admin"
-    ? [["homSystems","HOM Systems"]]
+    ? [["admin","Admin Panel"],["inspi","Browse Inspi"],["jobs","Browse Jobs"],["messages","Messages"]]
     : isRetailer
     ? [] // Retailer uses internal sidebar nav
     : isEmployer
@@ -284,10 +240,6 @@ export default function App() {
   const isAdminRoute = typeof window !== "undefined" && window.location.hash === "#admin";
   const [showAdminLogin, setShowAdminLogin] = useState(isAdminRoute);
 
-  // All hooks above have now been called unconditionally on every render —
-  // safe to branch here. See the isHomSystemsRoute comment near the top of
-  // this component for why the return lives here and not earlier.
-  if (isHomSystemsRoute) return <HomSystemsPage />;
   if (authLoading) return <><style>{G}</style><div style={{height:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#f4f5f7",flexDirection:"column",gap:12}}><div style={{fontFamily:"'Barlow Condensed'",fontWeight:800,fontSize:28,color:"var(--acc)"}}>TIN</div><div style={{fontSize:13,color:"#080808"}}>Loading...</div></div></>;
   if (!user && showAdminLogin) return <><style>{G}</style><div className={"light"} style={{background:"#f4f5f7",minHeight:"100vh"}}><AdminLoginPage onAdminLogin={(u) => { setUser(u); navigate("/"); setPage("admin"); setShowAdminLogin(false); }} /></div></>;
   if (!user && showLoginPage) {
@@ -299,7 +251,6 @@ export default function App() {
             setUser(u);
             setShowLoginPage(false);
             if (u.role === "admin") { navigate("/"); setPage("admin"); setPendingPath(null); return; }
-            if (u.role === "hom_admin") { navigate("/"); setPage("homSystems"); setPendingPath(null); return; }
             if (pendingPath) { navigate(pendingPath); setPendingPath(null); return; }
             // A business with nowhere else to go starts at its Desk.
             if (usesEmployerMenus(u.role) && !pendingPage) { navigate("/jobs/desk"); return; }
@@ -336,7 +287,7 @@ export default function App() {
             {user ? (
               <>
                 {selectedCity && <div style={{ fontSize: 11, color: "var(--t3)", fontWeight: 600 }}>📍 {selectedCity}</div>}
-                {user.role !== "admin" && user.role !== "hom_admin" && user.role !== "retailer" && user.role !== "employer" && user.role !== "jobseeker" && <div className="pts-badge">{user.points || 0} pts</div>}
+                {user.role !== "admin" && user.role !== "retailer" && user.role !== "employer" && user.role !== "jobseeker" && <div className="pts-badge">{user.points || 0} pts</div>}
                 <div className="avatar" onClick={() => { navigate("/"); setPage("profile"); }}>{user.name.charAt(0).toUpperCase()}</div>
                 <button onClick={handleLogout} style={{padding:"4px 10px",borderRadius:8,background:"transparent",border:"1px solid var(--b3)",color:"#080808",fontSize:12,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}} title="Logout">↩ Out</button>
               </>
@@ -362,7 +313,7 @@ export default function App() {
           </div>
         )}
         {/* MOBILE BOTTOM NAV */}
-        {!isRetailer && user?.role !== "admin" && user?.role !== "hom_admin" && (
+        {!isRetailer && user?.role !== "admin" && (
           <div className="mobile-nav">
             {(isEmployer
               ? [["jobs","💼","Jobs"],["desk","🏢","Employer Desk"],["messages","💬","Messages"],["profile","⚙️","Account"]]
@@ -443,7 +394,6 @@ export default function App() {
               {page === "profile" && <ProfilePage user={user} onUpdateUser={(updated) => setUser(updated)} />}
               {page === "myzone" && <MyZonePage user={user} stores={stores} onNavigate={setPage} />}
               {page === "admin" && <AdminDashboard stores={stores} contributors={contributors} user={user} />}
-              {page === "homSystems" && <HomAdminTab user={user} />}
               </>}
             </>} />
             <Route path="/jobs" element={<JobsPage user={user} isGuest={!user} onRequireLogin={() => { setPendingPath("/jobs"); setShowLoginPage(true); }} toast={showToast} />} />

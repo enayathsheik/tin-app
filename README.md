@@ -1,5 +1,11 @@
 # TIN (tinit.in)
 
+**HOM Systems microsite removed from TIN (1 Dec 2026).** Its pages, admin
+screens, pricing, functions, rules and the `hom_admin` role are gone;
+`tinit.in/homsystems` now goes to the TIN home page. A new HOM experience is
+being built at its own website, outside TIN. The HOM SYSTEM INDIA store is an
+ordinary TIN Jobs employer and is unaffected.
+
 ## Deploying
 
 `firebase deploy --only hosting` runs `npm run build` first, which is

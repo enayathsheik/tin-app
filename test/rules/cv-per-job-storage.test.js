@@ -8,7 +8,7 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebas
 import { doc, setDoc, updateDoc } from "firebase/firestore";
 import { ref, uploadBytes, getBytes, listAll } from "firebase/storage";
 
-// Same reasoning as hom-storage.test.js: storage emulator cross-service
+// Storage emulator cross-service
 // firestore.get() resolves against the real project id from .firebaserc.
 const PROJECT_ID = "trade-intelligence-netwo-97997";
 const ADMIN_EMAIL = "enayathsheik@gmail.com";

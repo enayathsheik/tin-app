@@ -127,14 +127,14 @@ describe("B1 sign-up", () => {
   });
   it("a new account is never verified or linked to a store by signing up", async () => {
     const db = testEnv.authenticatedContext("su_x").firestore();
-    for (const extra of [{ verificationStatus: "verified" }, { storeId: "storeA" }, { role: "hom_admin" }]) await assertFails(setDoc(doc(db, "users", "su_x"), { ...identity("hire", "su_x"), ...extra }));
+    for (const extra of [{ verificationStatus: "verified" }, { storeId: "storeA" }, { role: "admin" }]) await assertFails(setDoc(doc(db, "users", "su_x"), { ...identity("hire", "su_x"), ...extra }));
   });
 });
 
 describe("users can't make themselves an admin (S0)", () => {
   const dbOf = (uid) => testEnv.authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: true }).firestore();
   const seed = (uid, data) => testEnv.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), "users", uid), data));
-  const BAD = ["hom_admin", "admin", "jobs_admin", "HOM_ADMIN", "", null, ["hom_admin"], { a: 1 }];
+  const BAD = ["admin", "jobs_admin", "ADMIN", "", null, ["admin"], { a: 1 }];
 
   it("sign-up with a privileged or made-up role is refused", async () => {
     for (const role of BAD) await assertFails(setDoc(doc(dbOf("r1"), "users", "r1"), { ...signupProfile("r1"), role }));
@@ -149,10 +149,15 @@ describe("users can't make themselves an admin (S0)", () => {
     }
   });
 
-  it("so HOM orders and catalogue stay closed to them", async () => {
-    await seed("r2b", signupProfile("r2b"));
-    await assertFails(updateDoc(doc(dbOf("r2b"), "users", "r2b"), { role: "hom_admin" }));
-    await assertFails(setDoc(doc(dbOf("r2b"), "homVendors", "v1"), { name: "x" }));
+  it("the removed HOM collections are closed to everyone, the admin included", async () => {
+    const admin = testEnv.authenticatedContext("adminHom", { email: ADMIN_EMAIL }).firestore();
+    const anon = testEnv.unauthenticatedContext().firestore();
+    for (const db of [dbOf("r2b"), admin, anon]) {
+      for (const col of ["homConfig", "homOrders", "homVendors", "homSupplierOrders"]) {
+        await assertFails(getDoc(doc(db, col, "x")));
+        await assertFails(setDoc(doc(db, col, "x"), { a: 1 }));
+      }
+    }
   });
 
   it("every ordinary account type still signs up, and can switch to another", async () => {
@@ -167,12 +172,12 @@ describe("users can't make themselves an admin (S0)", () => {
     await assertSucceeds(updateDoc(doc(dbOf("r3"), "users", "r3"), { handle: "r3" }));
   });
 
-  it("an account the admin already made hom_admin keeps working, but can't regain it after dropping it", async () => {
-    await seed("r4", { ...signupProfile("r4"), role: "hom_admin" });
-    await assertSucceeds(updateDoc(doc(dbOf("r4"), "users", "r4"), { name: "HOM staff" }));
-    await assertSucceeds(setDoc(doc(dbOf("r4"), "users", "r4"), { ...signupProfile("r4"), role: "hom_admin" }));
+  it("an account the admin gave a special role keeps working, but can't regain it after dropping it", async () => {
+    await seed("r4", { ...signupProfile("r4"), role: "jobs_admin" });
+    await assertSucceeds(updateDoc(doc(dbOf("r4"), "users", "r4"), { name: "Staff" }));
+    await assertSucceeds(setDoc(doc(dbOf("r4"), "users", "r4"), { ...signupProfile("r4"), role: "jobs_admin" }));
     await assertSucceeds(updateDoc(doc(dbOf("r4"), "users", "r4"), { role: "consumer" }));
-    await assertFails(updateDoc(doc(dbOf("r4"), "users", "r4"), { role: "hom_admin" }));
+    await assertFails(updateDoc(doc(dbOf("r4"), "users", "r4"), { role: "jobs_admin" }));
   });
 
   it("an older account with an unlisted role can still save other fields", async () => {
@@ -180,11 +185,11 @@ describe("users can't make themselves an admin (S0)", () => {
     await assertSucceeds(updateDoc(doc(dbOf("r5"), "users", "r5"), { city: "Pune" }));
   });
 
-  it("the TIN admin still signs in as admin and can make someone hom_admin", async () => {
+  it("the TIN admin still signs in as admin and can set any role (e.g. clear one to consumer)", async () => {
     const admin = testEnv.authenticatedContext("adminS0", { email: ADMIN_EMAIL }).firestore();
     await assertSucceeds(setDoc(doc(admin, "users", "adminS0"), { ...signupProfile("adminS0"), role: "admin" }, { merge: true }));
     await assertSucceeds(updateDoc(doc(admin, "users", "adminS0"), { name: "Admin", role: "admin" }));
-    await assertSucceeds(updateDoc(doc(admin, "users", "r5"), { role: "hom_admin" }));
+    await assertSucceeds(updateDoc(doc(admin, "users", "r5"), { role: "consumer" }));
   });
 });
 

@@ -44,7 +44,7 @@ export function useJobRoles(user) {
     return () => { listeners.delete(fn); };
   }, []);
   useEffect(() => {
-    if (!uid || cache.has(uid) || user?.role === "admin" || user?.role === "hom_admin") return;
+    if (!uid || cache.has(uid) || user?.role === "admin") return;
     let cancelled = false;
     loadRoles(user).then(r => {
       if (cancelled) return;
