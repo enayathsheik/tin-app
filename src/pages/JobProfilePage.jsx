@@ -14,6 +14,8 @@ import { ProfileHelper } from "../components/jobs/ProfileHelper";
 import { TinProfileCard } from "../components/jobs/ApplicationBits";
 import { ShortlistNotice } from "../components/jobs/ShortlistNotice";
 import { EmployerChoice, SavedEmployerChoice } from "../components/jobs/EmployerChoice";
+import { FindMeNudge } from "../components/jobs/FindMeNudge";
+import { InvitesBox } from "../components/jobs/InvitesBox";
 import { LOOKING } from "../utils/candidateSearch.js";
 import { PriceTag } from "../components/jobs/PriceTag";
 
@@ -288,6 +290,9 @@ export function JobProfilePage({ user, isGuest, onRequireLogin, toast }) {
     const bigBtn = { minHeight: 52, fontSize: 16, padding: "12px 18px", borderRadius: 12, textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "1 1 200px" };
     return shell(<>
       <h1 style={{ ...heading, fontSize: 26, margin: "0 0 2px" }}>My job profile {bi && <span lang="hi" style={{ fontSize: 18, color: "var(--t3)" }}>· मेरी प्रोफ़ाइल</span>}</h1>
+      <InvitesBox user={user} style={{ margin: "8px 0 12px" }} />
+      <FindMeNudge uid={uid} profile={pr} style={{ margin: "8px 0 12px" }}
+        onSaved={v => setPr(p => ({ ...p, ...v, openToEmployersSaved: true }))} />
       <SavedEmployerChoice uid={uid} profile={pr} bi={bi} style={{ margin: "8px 0 12px" }}
         onSaved={v => setPr(p => ({ ...p, openToEmployers: v, openToEmployersSaved: v }))} />
       <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>{bi ? "आवेदन करने पर नौकरी देने वाले को यह TIN प्रोफ़ाइल दिखेगी। · Employers you apply to see this." : "This is the TIN Profile employers see when you apply."}</p>

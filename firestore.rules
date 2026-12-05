@@ -36,6 +36,17 @@ service cloud.firestore {
                 || request.resource.data.get("verificationStatus", "") in ["pending", "unverified"]));
       allow delete: if isAdmin();
 
+      // ── SAVED CANDIDATES ── (Dec 2026, Find candidates → ★ Save). Owner only.
+      match /savedCandidates/{candidateUid} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(["candidateUid", "savedAt"])
+          && request.resource.data.candidateUid == candidateUid
+          && candidateUid != userId
+          && request.resource.data.savedAt == request.time;
+        allow update: if false;
+      }
+
       // ── SAVED JOBS ── (Jobs redesign phase 2, see docs/JOBS_BLUEPRINT.md §5.1)
       match /savedJobs/{jobId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
@@ -475,7 +486,21 @@ service cloud.firestore {
             && request.resource.data.get("visibility", "") in ["actively_looking", "open_to_opportunities", "freelance_project", "employed_open_suitable"])
           && request.resource.data.get("cityKey", "") is string
           && request.resource.data.get("cityKey", "").size() <= 80
-          && request.resource.data.get("expBand", "") in ["", "0_1", "2_4", "5_9", "10_plus"];
+          && request.resource.data.get("expBand", "") in ["", "0_1", "2_4", "5_9", "10_plus"]
+          // Dec 2026 word search (MAX_TOKENS in src/utils/candidateSearch.js).
+          && request.resource.data.get("searchTokens", []) is list
+          && request.resource.data.get("searchTokens", []).size() <= 60;
+      }
+      // Dec 2026: expected pay on the search card only while the candidate
+      // shows pay, and exactly their private value. Checked with getAfter, so
+      // the app saves both docs in one batch.
+      function shownPayOk() {
+        return !request.resource.data.keys().hasAny(["shownPay"])
+          || (request.resource.data.shownPay is string
+              && request.resource.data.shownPay.size() <= 80
+              && existsAfter(/databases/$(database)/documents/jobProfilesPrivate/$(uid))
+              && getAfter(/databases/$(database)/documents/jobProfilesPrivate/$(uid)).data.get("showPayToEmployers", false) == true
+              && getAfter(/databases/$(database)/documents/jobProfilesPrivate/$(uid)).data.get("expectedPay", "") == request.resource.data.shownPay);
       }
       allow get: if isAdmin() || (request.auth != null
         && (request.auth.uid == uid || (isSearchable() && isEmployerAccount())));
@@ -484,10 +509,12 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && !request.resource.data.keys().hasAny(["phone", "email", "currentPay", "expectedPay", "cv"])
         && request.resource.data.get("lane", "professional") in ["professional", "skilled"]
-        && searchFieldsOk();
-      // Launch tools backfill: the admin may fill these two, never the consent.
+        && searchFieldsOk()
+        && shownPayOk();
+      // Launch tools backfill: the admin may fill the search fields, never the
+      // consent or the pay.
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["cityKey", "expBand"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["cityKey", "expBand", "searchTokens"])
         && searchFieldsOk();
       allow delete: if request.auth != null && (request.auth.uid == uid || isAdmin());
     }
@@ -750,6 +777,46 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/stores/$(storeId)).data.contributorId == uid;
     }
     // ══ END BUSINESS OBJECTS ═════════════════════════════════
+
+    // ══ JOB INVITES (Dec 2026) ══════════════════════════════
+    // Find candidates → "Invite to apply". One per job per person
+    // ({jobId}_{candidateUid}). The poster of an approved, live job invites
+    // someone on employer search; the candidate answers once (applied / not
+    // interested). Read: that employer, that candidate, the super admin.
+    match /jobInvites/{inviteId} {
+      allow read: if isAdmin() || (request.auth != null && resource != null
+        && (resource.data.get("employerUid", "") == request.auth.uid
+            || resource.data.get("candidateUid", "") == request.auth.uid));
+      allow create: if request.auth != null && inviteOk(inviteId, request.resource.data);
+      allow update: if request.auth != null && resource != null
+        && resource.data.get("candidateUid", "") == request.auth.uid
+        && resource.data.get("status", "pending") == "pending"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "respondedAt"])
+        && request.resource.data.get("status", "") in ["applied", "not_interested"]
+        && request.resource.data.get("respondedAt", null) == request.time;
+      allow delete: if isAdmin();
+    }
+    function inviteOk(inviteId, d) {
+      return d.keys().hasOnly(["employerUid", "businessId", "businessName", "candidateUid", "jobId", "jobTitle", "status", "createdAt"])
+        && d.employerUid == request.auth.uid
+        && d.candidateUid is string && d.candidateUid != request.auth.uid
+        && d.jobId is string
+        && inviteId == d.jobId + "_" + d.candidateUid
+        && d.status == "pending"
+        && d.createdAt == request.time
+        && d.get("businessName", "") is string && d.get("businessName", "").size() <= 200
+        && d.get("jobTitle", "") is string && d.get("jobTitle", "").size() <= 200
+        && d.get("businessId", null) == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("storeId", null)
+        && inviteJobOk(get(/databases/$(database)/documents/jobListings/$(d.jobId)).data)
+        && exists(/databases/$(database)/documents/jobProfiles/$(d.candidateUid))
+        && get(/databases/$(database)/documents/jobProfiles/$(d.candidateUid)).data.get("searchable", false) == true;
+    }
+    function inviteJobOk(j) {
+      return j.get("postedByUid", "") == request.auth.uid
+        && j.get("status", "") == "approved"
+        && j.get("jobStatus", "") == "live";
+    }
+    // ══ END JOB INVITES ═════════════════════════════════════
 
     // ══ DATA-SHARING CONSENT (Dec 2026) ═════════════════════
     // src/data/consent.js (texts, CURRENT_TERMS_VERSION) and src/lib/consent.js.

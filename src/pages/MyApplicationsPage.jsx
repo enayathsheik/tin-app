@@ -8,6 +8,7 @@ import { normaliseJob } from "../utils/jobModel.js";
 import { HI } from "../data/jobsHindi.js";
 import { JobsStyles } from "../components/jobs/jobsUi";
 import { btnPrimary, card, heading } from "../components/jobs/jobsStyle";
+import { InvitesBox } from "../components/jobs/InvitesBox";
 import { MilestoneTracker, StagePill } from "../components/jobs/ApplicationBits";
 
 const big = { minHeight: 46, padding: "0 16px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer" };
@@ -191,6 +192,7 @@ export function MyApplicationsPage({ user, isGuest, onRequireLogin }) {
           <Link to="/jobs/profile" style={{ fontSize: 13, fontWeight: 700, color: "var(--acc)", textDecoration: "none" }}>My job profile →</Link>
           <Link to="/jobs/saved" style={{ fontSize: 13, fontWeight: 700, color: "var(--acc)", textDecoration: "none" }}>★ Saved jobs →</Link>
         </div>
+        {uid && <InvitesBox user={user} style={{ marginBottom: 14 }} />}
         {isGuest || !uid ? (
           <div style={{ ...card, padding: "36px 20px", textAlign: "center" }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: "var(--t2)", marginBottom: 10 }}>Log in to see your applications</div>

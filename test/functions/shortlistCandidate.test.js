@@ -52,6 +52,8 @@ const PRIV = { phone: "9876500001", email: "r@example.com", expectedPay: "₹900
 const putPerson = async (uid, pub = {}, priv = {}) => {
   await db.doc(`jobProfiles/${uid}`).set({ ...PUB, ...pub });
   await db.doc(`jobProfilesPrivate/${uid}`).set({ ...PRIV, ...priv });
+  // Consent (Dec 2026): the person agreed to share contact with employers who shortlist them.
+  await db.doc(`consentState/${uid}`).set({ seeker: { boxes: { terms: true, dataShare: true, address: false, salary: true, alerts: false, adult: true }, termsVersion: 1, recordId: "seed", at: new Date() } });
 };
 const putApp = (uid, extra) => db.doc(`jobApplications/${JOB}_${uid}`).set({ jobId: JOB, applicantUid: uid, applicantName: "X", stage: "submitted", stageHistory: [{ stage: "submitted", at: Timestamp.now(), by: "candidate", byUid: uid }], applicantStatus: "new", createdAt: new Date(), ...extra });
 const go = (extra = {}, who = emp) => call(who, { jobId: JOB, candidateUid: cand.uid, ...extra });

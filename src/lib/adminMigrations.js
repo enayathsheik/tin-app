@@ -34,14 +34,16 @@ export async function migrateApplicationContacts() {
   return { scanned: snap.size, moved: work.length };
 }
 
-// A1: fill cityKey / expBand on job profiles saved before Find candidates.
-// Never touches the person's "Let employers find and call me" answer (the
-// rules allow the admin only these two fields). Safe to run more than once.
+// A1: fill cityKey / expBand on job profiles saved before Find candidates;
+// Dec 2026: also searchTokens (word search). Never touches the person's "Let
+// employers find and call me" answer or pay (the rules allow the admin only
+// these three fields). Safe to run more than once.
 export async function backfillSearchFields() {
   const snap = await getDocs(collection(db, "jobProfiles"));
   const work = snap.docs
     .map(d => ({ id: d.id, now: d.data(), want: searchFields(d.data()) }))
-    .filter(x => x.now.cityKey !== x.want.cityKey || x.now.expBand !== x.want.expBand);
+    .filter(x => x.now.cityKey !== x.want.cityKey || x.now.expBand !== x.want.expBand
+      || JSON.stringify(x.now.searchTokens || []) !== JSON.stringify(x.want.searchTokens));
   for (let i = 0; i < work.length; i += 400) {
     const batch = writeBatch(db);
     for (const { id, want } of work.slice(i, i + 400)) batch.update(doc(db, "jobProfiles", id), want);

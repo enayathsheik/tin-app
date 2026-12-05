@@ -2,10 +2,10 @@
 // shortlistCandidate Cloud Function. Every filter is in the query; the rules
 // allow employer accounts only people on search, 20 at a time
 // (firestore.rules jobProfiles, indexes in firestore.indexes.json).
-import { collection, doc, getDocs, limit, orderBy, query, setDoc, startAfter, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../firebase/config";
-import { candidateFilters } from "../utils/candidateSearch.js";
+import { candidateFilters, pageFilter } from "../utils/candidateSearch.js";
 import { normaliseJob } from "../utils/jobModel.js";
 
 export const CANDIDATE_PAGE = 20;
@@ -19,7 +19,8 @@ export async function searchCandidates(filters, cursor = null) {
   ];
   const snap = await getDocs(query(collection(db, "jobProfiles"), ...parts));
   return {
-    people: snap.docs.map(d => ({ ...d.data(), uid: d.id })),
+    // Words / trade the query couldn't filter are checked here (pageFilter).
+    people: snap.docs.map(d => ({ ...d.data(), uid: d.id })).filter(pageFilter(filters)),
     cursor: snap.docs[snap.docs.length - 1] || null,
     hasMore: snap.docs.length === CANDIDATE_PAGE,
   };
@@ -40,6 +41,22 @@ export async function loadMyLiveJobs(uid) {
 export async function rememberJobBusiness(uid, job) {
   const j = normaliseJob(job);
   await setDoc(doc(db, "users", uid), { jobBusiness: { name: j.businessName || "", industry: j.industry || "", city: j.city || "" } }, { merge: true });
+}
+
+// ── Saved candidates (Dec 2026): users/{uid}/savedCandidates/{candidateUid} ──
+export async function loadSavedCandidateIds(uid) {
+  const snap = await getDocs(collection(db, "users", uid, "savedCandidates"));
+  return new Set(snap.docs.map(d => d.id));
+}
+export const saveCandidate = (uid, candidateUid) =>
+  setDoc(doc(db, "users", uid, "savedCandidates", candidateUid), { candidateUid, savedAt: serverTimestamp() });
+export const unsaveCandidate = (uid, candidateUid) => deleteDoc(doc(db, "users", uid, "savedCandidates", candidateUid));
+// The saved people's profiles; someone no longer on search comes back as
+// { uid, gone: true } (the rules don't let the employer read them any more).
+export async function loadSavedCandidates(ids) {
+  return Promise.all([...ids].map(id => getDoc(doc(db, "jobProfiles", id))
+    .then(s => (s.exists() && s.data().searchable === true ? { ...s.data(), uid: id } : { uid: id, gone: true }))
+    .catch(() => ({ uid: id, gone: true }))));
 }
 
 const BUSY = "Couldn't shortlist right now. Please check your connection and try again.";

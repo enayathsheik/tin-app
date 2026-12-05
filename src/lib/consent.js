@@ -9,7 +9,7 @@
 //                         this doc to decide whether an employer may see a
 //                         candidate's contact details.
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where, writeBatch,
+  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, where, writeBatch,
 } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { BOXES, CURRENT_TERMS_VERSION } from "../data/consent";
@@ -46,12 +46,24 @@ export async function saveConsent(user, kind, boxes, { language = "en", source =
   batch.set(consentStateRef(uid), { [kind]: entry, updatedAt: serverTimestamp() }, { merge: true });
   await batch.commit();
   // "Show my expected salary" is the same switch as the job profile's
-  // "Show my pay to employers". Only on an existing private profile.
+  // "Show my pay to employers" — and the pay on the employer search card
+  // (jobProfiles.shownPay) follows it in the same batch. Only on an existing
+  // job profile.
   if (kind === "seeker") {
-    try { await updateDoc(doc(db, "jobProfilesPrivate", uid), { showPayToEmployers: clean.salary, updatedAt: serverTimestamp() }); }
-    catch { /* no job profile yet — the profile form starts from this choice later */ }
+    try { await syncShownPay(uid, clean.salary); }
+    catch (e) { console.warn("[consent] pay setting not synced:", e); }
   }
   return { kind, entry: { ...entry, at: new Date() } };
+}
+
+async function syncShownPay(uid, show) {
+  const [pub, priv] = await Promise.all([getDoc(doc(db, "jobProfiles", uid)), getDoc(doc(db, "jobProfilesPrivate", uid))]);
+  if (!priv.exists()) return;
+  const pay = String(priv.data().expectedPay || "");
+  const batch = writeBatch(db);
+  batch.update(priv.ref, { showPayToEmployers: show, updatedAt: serverTimestamp() });
+  if (pub.exists()) batch.update(pub.ref, { shownPay: show && pay ? pay : deleteField() });
+  await batch.commit();
 }
 
 // Every time an employer opens a candidate's contact details (after the

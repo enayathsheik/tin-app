@@ -55,7 +55,7 @@ export function LaunchToolsSection() {
       <div style={{ background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: 16, maxWidth: 640, marginTop: 14 }}>
         <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>A1 · Get profiles ready for employer search</div>
         <div style={{ fontSize: 13, color: "#555", lineHeight: 1.5, marginBottom: 12 }}>
-          Fills the city and experience search fields on profiles made before employer search. It doesn’t put anyone on search: each person still has to say yes themselves.
+          Fills the city, experience and search-word fields on profiles made before word search. It doesn’t put anyone on search: each person still has to say yes themselves.
         </div>
         <button type="button" disabled={sea.busy} onClick={runSea}
           style={{ padding: "10px 18px", borderRadius: 8, border: "none", background: "#e85a2a", color: "#fff", fontWeight: 700, cursor: "pointer" }}>

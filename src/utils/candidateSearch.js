@@ -1,6 +1,7 @@
 // Find candidates (A1): the search fields kept on jobProfiles/{uid}. City and
 // experience are typed freely, so they are also stored in a form the database
 // can filter on. Plain functions, zero React/Firebase imports — unit-tested.
+import { FUNCS, TRADES } from "../data/jobsTaxonomy.js";
 
 // The four "looking" visibilities. Keep in sync with searchFieldsOk() in
 // firestore.rules.
@@ -81,25 +82,83 @@ export function cityKey(raw) {
   return (ALIAS.get(c) || c).slice(0, 80);
 }
 
+// ── Word search (Dec 2026) ──────────────────────────────────
+// The database can't search text, so each profile stores its words
+// (searchTokens): role, trades and functions (English + Hindi names), skills,
+// city and work areas. The search box matches one word with array-contains.
+// Keep MAX_TOKENS in sync with searchFieldsOk() in firestore.rules.
+export const MAX_TOKENS = 60;
+const MAX_TOKEN_LEN = 30;
+const STOP = new Set(["and", "the", "of", "in", "for", "with", "to", "a", "an", "at", "or", "on", "work", "worker"]);
+// One word as stored / searched: cleaned, lower-case, city aliases folded.
+export function searchToken(raw) {
+  const w = clean(raw).replace(/\s+/g, "");
+  if (w.length < 2 || STOP.has(w)) return "";
+  return (ALIAS.get(w) || w).slice(0, MAX_TOKEN_LEN);
+}
+// Every word in a text, in order, no blanks.
+export const searchWords = (text) => clean(text).split(" ").map(searchToken).filter(Boolean);
+
+export function searchTokensOf(pub = {}) {
+  const label = (list, k) => { const x = list.find(o => o.key === k); return x ? [x.label, x.labelHi || ""] : []; };
+  const texts = [
+    pub.role,
+    ...(pub.trades || []).flatMap(k => label(TRADES, k)),
+    ...(pub.functions || []).flatMap(k => label(FUNCS, k)),
+    ...(Array.isArray(pub.skills) ? pub.skills : String(pub.skills || "").split(",")),
+    pub.city, cityKey(pub.city), pub.areas,
+  ];
+  const out = [];
+  for (const t of texts) for (const w of searchWords(t)) if (!out.includes(w)) out.push(w);
+  return out.slice(0, MAX_TOKENS);
+}
+
+// A typed search → the one word the database filters on (the longest) and
+// the rest, checked on the loaded page.
+export function splitSearch(text) {
+  const words = [...new Set(searchWords(text))];
+  if (!words.length) return { server: "", rest: [] };
+  const server = [...words].sort((a, b) => b.length - a.length)[0];
+  return { server, rest: words.filter(w => w !== server) };
+}
+// Does a loaded profile have every one of these words (prefix match)?
+export const hasWords = (p, words) => {
+  const mine = p?.searchTokens?.length ? p.searchTokens : searchTokensOf(p);
+  return words.every(w => mine.some(m => m.startsWith(w)));
+};
+
 // The fields to store, from the shareable profile doc.
-export const searchFields = (pub) => ({ cityKey: cityKey(pub?.city), expBand: expBand(pub?.experienceYears) });
+export const searchFields = (pub) => ({ cityKey: cityKey(pub?.city), expBand: expBand(pub?.experienceYears), searchTokens: searchTokensOf(pub) });
 
 // ── Find candidates (A3) ─────────────────────────────────────
-export const EMPTY_CANDIDATE_FILTERS = { lane: "", trade: "", fn: "", city: "", exp: "", avail: "" };
+export const EMPTY_CANDIDATE_FILTERS = { lane: "", trade: "", fn: "", city: "", exp: "", avail: "", q: "" };
 
 // Filters → Firestore conditions [field, op, value]. `searchable` is always
 // there: the rules refuse any wider list. A query can hold one array-contains:
 // a trade (skilled) or a function (professional), never both.
+// A search word takes the one array-contains; a trade / function chosen as
+// well is then checked on the loaded page (pageFilter).
 export function candidateFilters(f = {}) {
   const out = [["searchable", "==", true]];
+  const word = splitSearch(f.q).server;
   if (f.lane) out.push(["lane", "==", f.lane]);
-  if (f.trade && f.lane === "skilled") out.push(["trades", "array-contains", f.trade]);
-  if (f.fn && f.lane === "professional") out.push(["functions", "array-contains", f.fn]);
+  if (word) out.push(["searchTokens", "array-contains", word]);
+  else if (f.trade && f.lane === "skilled") out.push(["trades", "array-contains", f.trade]);
+  else if (f.fn && f.lane === "professional") out.push(["functions", "array-contains", f.fn]);
   const city = cityKey(f.city);
   if (city) out.push(["cityKey", "==", city]);
   if (f.exp) out.push(["expBand", "==", f.exp]);
   if (f.avail) out.push(["availability", "==", f.avail]);
   return out;
+}
+
+// What the query couldn't filter: other search words, and trade / function
+// when a search word took the array-contains.
+export function pageFilter(f = {}) {
+  const { server, rest } = splitSearch(f.q);
+  return (p) => hasWords(p, rest)
+    && (!server || !f.trade || f.lane !== "skilled" || (p.trades || []).includes(f.trade))
+    && (!server || !f.fn || f.lane !== "professional" || (p.functions || []).includes(f.fn));
 }
 
 // What an employer sees of a person on search: the same card as an applicant

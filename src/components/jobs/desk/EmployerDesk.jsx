@@ -181,13 +181,17 @@ export function EmployerDesk({ user }) {
   // ── Find candidates (A3) ──
   if (finding) {
     const unlockedFor = {};
+    const unlockedApps = {}; // Dec 2026: for "Show contact details" in the profile sheet
     for (const j of jobs) {
       for (const a of appsByJob[j.id] || []) {
-        if (isContactUnlocked(a) && !isFinal(currentStage(a))) (unlockedFor[a.applicantUid] ||= []).push(normaliseJob(j).title);
+        if (isContactUnlocked(a) && !isFinal(currentStage(a))) {
+          (unlockedFor[a.applicantUid] ||= []).push(normaliseJob(j).title);
+          (unlockedApps[a.applicantUid] ||= []).push(a);
+        }
       }
     }
     return (
-      <FindCandidates user={user} jobs={jobs} unlockedFor={unlockedFor} onBack={() => setFinding(false)} onOpenJob={select}
+      <FindCandidates user={user} jobs={jobs} unlockedFor={unlockedFor} unlockedApps={unlockedApps} onBack={() => setFinding(false)} onOpenJob={select}
         onShortlisted={(jobId, r) => {
           if (r.used) patchJob(jobId, { shortlistCount: r.used });
           loadApps([{ id: jobId }]);

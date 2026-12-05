@@ -214,7 +214,7 @@ export default function App() {
     : isRetailer
     ? [] // Retailer uses internal sidebar nav
     : isEmployer
-    ? [["jobs","Jobs"],["desk","Employer Desk"],["messages","Messages"],["profile","Account"]]
+    ? [["jobs","Jobs"],["desk","Employer Desk"],["find","Find candidates"],["messages","Messages"],["profile","Account"]]
     : [
         ["home","Home"],
         ["discover","Discover"],
@@ -235,6 +235,7 @@ export default function App() {
   // /jobs and /jobs/:jobId are now real routes, not `page` state — derive the
   // highlighted nav tab from the URL for those, falling back to `page` elsewhere.
   const activePage = location.pathname.startsWith("/jobs/profile") ? "myprofile"
+    : isEmployer && location.pathname.startsWith("/jobs/desk") && new URLSearchParams(location.search).get("find") === "1" ? "find"
     : isEmployer && location.pathname.startsWith("/jobs/desk") ? "desk"
     : location.pathname.startsWith("/jobs") ? "jobs"
     : location.pathname.startsWith("/conversations") ? "messages"
@@ -281,6 +282,7 @@ export default function App() {
                   else if (id === "jobs") navigate("/jobs");
                   else if (id === "myprofile") navigate("/jobs/profile");
                   else if (id === "desk") navigate("/jobs/desk");
+                  else if (id === "find") navigate("/jobs/desk?find=1");
                   else if (id === "messages") navigate("/conversations");
                   else { navigate("/"); setPage(id); }
                 }}>{label}</button>
@@ -320,7 +322,7 @@ export default function App() {
         {!isRetailer && user?.role !== "admin" && (
           <div className="mobile-nav">
             {(isEmployer
-              ? [["jobs","💼","Jobs"],["desk","🏢","Employer Desk"],["messages","💬","Messages"],["profile","⚙️","Account"]]
+              ? [["jobs","💼","Jobs"],["desk","🏢","Desk"],["find","🔎","Find"],["messages","💬","Messages"],["profile","⚙️","Account"]]
               : user
               ? [
                   ["home","🏠","Home"],
@@ -349,6 +351,7 @@ export default function App() {
                 else if (id === "jobs") navigate("/jobs");
                 else if (id === "myprofile") navigate("/jobs/profile");
                 else if (id === "desk") navigate("/jobs/desk");
+                  else if (id === "find") navigate("/jobs/desk?find=1");
                 else if (id === "messages") navigate("/conversations");
                 else { navigate("/"); setPage(id); }
               }}>

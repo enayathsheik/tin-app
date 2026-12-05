@@ -1,6 +1,6 @@
 // Candidate job profile reads/writes (jobProfiles/{uid} shareable +
 // jobProfilesPrivate/{uid} owner-only). Shapes: src/utils/jobProfile.js.
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { deleteField, doc, getDoc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "../firebase/config";
 import { markJobRole } from "./jobRoles";
@@ -44,10 +44,11 @@ export async function saveJobProfile(uid, profile, { isNew = false } = {}) {
     ...(isNew ? { createdAt: serverTimestamp() } : {}),
     ...(answered ? { openToEmployersAt: serverTimestamp() } : {}),
   };
-  await Promise.all([
-    setDoc(doc(db, "jobProfiles", uid), { ...pub, ...stamp }, { merge: true }),
-    setDoc(doc(db, "jobProfilesPrivate", uid), { ...priv, updatedAt: serverTimestamp() }, { merge: true }),
-  ]);
+  // One batch: the rules check shownPay against the private doc (getAfter).
+  const batch = writeBatch(db);
+  batch.set(doc(db, "jobProfiles", uid), { ...pub, shownPay: pub.shownPay ?? deleteField(), ...stamp }, { merge: true });
+  batch.set(doc(db, "jobProfilesPrivate", uid), { ...priv, updatedAt: serverTimestamp() }, { merge: true });
+  await batch.commit();
   markJobRole(uid, "seeker"); // L3 floating buttons
   if (isNew) await recordProfileEntitlement(uid);
 }

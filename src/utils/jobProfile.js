@@ -103,6 +103,10 @@ export function splitProfile(pr) {
     showPayToEmployers: pr.showPayToEmployers === true,
   };
   if (pr.cv && pr.cv.path) priv.cv = pr.cv;
+  // Dec 2026: expected pay on the employer search card — only when the
+  // candidate shows pay, and exactly the private value (firestore.rules
+  // shownPayOk). Never current pay.
+  if (priv.showPayToEmployers && priv.expectedPay) pub.shownPay = priv.expectedPay;
   return { pub, priv };
 }
 

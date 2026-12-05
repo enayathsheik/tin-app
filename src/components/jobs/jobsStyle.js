@@ -9,6 +9,13 @@ export const LANE_COLOR = {
   skilled: "var(--warn)",
   "needed-now": "var(--acc)",
 };
+// The same colours as plain hex (light theme), for canvas drawing and
+// see-through tints, where CSS variables don't work.
+export const LANE_HEX = {
+  professional: "#2563eb",
+  skilled: "#d97706",
+  "needed-now": "#e85a2a",
+};
 export const LANE_LABEL = {
   professional: "Professional",
   skilled: "Skilled workforce",

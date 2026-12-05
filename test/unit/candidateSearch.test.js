@@ -72,8 +72,8 @@ describe("profiles", () => {
     for (const k of ["openToEmployers", "searchable", "cityKey", "expBand"]) expect(text).not.toContain(k);
   });
   it("backfill input: a doc with no city or experience gives empty fields", () => {
-    expect(searchFields({})).toEqual({ cityKey: "", expBand: "" });
-    expect(searchFields({ city: "Bangalore", experienceYears: 0 })).toEqual({ cityKey: "bengaluru", expBand: "0_1" });
+    expect(searchFields({})).toEqual({ cityKey: "", expBand: "", searchTokens: [] });
+    expect(searchFields({ city: "Bangalore", experienceYears: 0 })).toEqual({ cityKey: "bengaluru", expBand: "0_1", searchTokens: ["bengaluru"] });
   });
 });
 
