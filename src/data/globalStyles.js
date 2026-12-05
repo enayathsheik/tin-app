@@ -223,6 +223,10 @@ html,body{height:100%;background:var(--bg);color:var(--t1);font-family:'Barlow',
 .site-footer-links a:hover{color:var(--acc)}
 .site-footer-sep{color:var(--b3)}
 .site-footer-copy{font-size:11px;color:#080808}
+.app-footer{flex-shrink:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:6px 12px;border-top:1px solid var(--b1);background:#fff;font-size:11px;color:#555}
+.app-footer a{color:#555;text-decoration:none;font-weight:600}
+.app-footer a:hover{color:var(--acc)}
+@media(max-width:768px){.app-footer{margin-bottom:64px}}
 
 /* RETAILER MOBILE NAV — hidden until the mobile breakpoint kicks in */
 .retailer-mobile-topbar{display:none}

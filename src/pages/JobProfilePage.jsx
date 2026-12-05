@@ -5,6 +5,7 @@ import { AVAIL, EDU, FUNCS, VISIBILITY, labelOf, workTypesForLane } from "../dat
 import { AVAIL_HI, WORK_TYPE_HI, t } from "../data/jobsHindi.js";
 import { DEFAULT_VISIBILITY, applicationSnapshot, applyDraft } from "../utils/jobProfile.js";
 import { loadJobProfile, saveJobProfile, uploadProfileCv, validateCvFile } from "../lib/jobProfiles";
+import { useConsent } from "../components/consent/consentContext";
 import { JobsStyles } from "../components/jobs/jobsUi";
 import { LANE_COLOR, btnOutline, btnPrimary, card, heading } from "../components/jobs/jobsStyle";
 import { Field, Pick } from "../components/jobs/WizardFields";
@@ -35,6 +36,7 @@ const visNote = (visibility, open) => {
 // by the apply sheet, offers "Apply to this job").
 export function JobProfilePage({ user, isGuest, onRequireLogin, toast }) {
   const [params] = useSearchParams();
+  const { ensure } = useConsent();
   const jobParam = /^[\w-]{1,128}$/.test(params.get("job") || "") ? params.get("job") : null;
   const [pr, setPr] = useState(null);
   const [step, setStep] = useState(0);
@@ -65,6 +67,7 @@ export function JobProfilePage({ user, isGuest, onRequireLogin, toast }) {
       <Helmet><title>My job profile | TIN Jobs</title><meta name="robots" content="noindex" /></Helmet>
       <div style={{ fontSize: 12, color: "var(--t3)", fontWeight: 700, marginBottom: 6 }}>
         <Link to="/jobs" style={{ color: "var(--t3)", textDecoration: "none" }}>Jobs</Link> / My job profile
+        <Link to="/account/privacy" style={{ float: "right", color: "var(--acc)", textDecoration: "none" }}>🔒 Privacy &amp; Consent</Link>
       </div>
       {children}
     </div></div>
@@ -116,6 +119,8 @@ export function JobProfilePage({ user, isGuest, onRequireLogin, toast }) {
       setErrors({ consent: bi ? "हाँ या नहीं चुनें, फिर सेव करें। · Choose yes or no, then save." : "Choose yes or no, then save." });
       return;
     }
+    // Consent (Dec 2026): the profile goes live only after the seeker screen.
+    if (!(await ensure("seeker"))) return;
     setSaving(true);
     try {
       let next = pr;

@@ -4,6 +4,7 @@
 //   npm run test:rules
 import { readFileSync } from "fs";
 import { beforeAll, afterAll, describe, it } from "vitest";
+import { seedConsents } from "./consentHelper.js";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { applicationSnapshot, emptyProfile, splitProfile } from "../../src/utils/jobProfile.js";
@@ -29,6 +30,7 @@ beforeAll(async () => {
     projectId: PROJECT_ID,
     firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
   });
+  await seedConsents(testEnv, ["emp"]); // consent gate (Dec 2026)
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "jobListings", "live"), job("emp"));

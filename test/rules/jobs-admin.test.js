@@ -6,6 +6,7 @@
 //   npm run test:rules
 import { readFileSync } from "fs";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { seedConsents } from "./consentHelper.js";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { getBytes, getDownloadURL, ref, uploadBytes } from "firebase/storage";
@@ -42,6 +43,7 @@ beforeAll(async () => {
     storage: { rules: readFileSync("storage.rules", "utf8"), host: "127.0.0.1", port: 9199 },
   });
   await testEnv.clearFirestore();
+  await seedConsents(testEnv, [EMP, EMP2, C1, C2, HIDDEN]); // consent gate (Dec 2026)
   await testEnv.withSecurityRulesDisabled(async (c) => {
     const d = c.firestore(), s = c.storage();
     for (const uid of [EMP, EMP2, C1, C2, HIDDEN]) await setDoc(doc(d, "users", uid), { name: uid, phone: "9000000000", role: uid.includes("Emp") ? "retailer" : "consumer" });
@@ -64,6 +66,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await testEnv.clearFirestore();
+  await seedConsents(testEnv, [EMP, EMP2, C1, C2, HIDDEN]); // consent gate (Dec 2026)
   await testEnv.cleanup();
 });
 

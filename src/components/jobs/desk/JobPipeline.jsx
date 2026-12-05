@@ -12,6 +12,7 @@ import { ShortlistMeter } from "./ShortlistMeter";
 import { useShortlistLimit } from "../../../hooks/useShortlistLimit";
 import { ShortlistFullError, shortlistCountOf } from "../../../utils/shortlist.js";
 import { Sheet } from "./Sheet";
+import { useConsent } from "../../consent/consentContext";
 import { card } from "../jobsStyle";
 
 const pillBtn = (on) => ({
@@ -26,6 +27,7 @@ const sub = (a) => [a.profileSnapshot?.role, a.profileSnapshot?.experienceYears 
 export function JobPipeline({ job, apps, employer, onAppsChange, onJobPatch = () => {} }) {
   const isDesktop = useIsDesktop();
   const shortlistLimit = useShortlistLimit(); // L10
+  const { ensure } = useConsent();
   const [view, setView] = useState("board");
   const [col, setCol] = useState(() => (apps.some(isNew) ? "new" : BOARD_COLUMNS.find(c => groupByColumn(apps)[c.key].length)?.key || "new"));
   const [openId, setOpenId] = useState(null);
@@ -49,6 +51,8 @@ export function JobPipeline({ job, apps, employer, onAppsChange, onJobPatch = ()
     if (shouldMarkViewed(a)) moveApplication(a, "app_viewed", "employer", employer.uid).then(replace).catch(e => console.warn("[desk] mark viewed failed:", e));
   };
   const quickMove = async (a, to) => {
+    // Consent (Dec 2026): a first shortlist needs the employer screen done.
+    if (unlocksContact(to) && !isContactUnlocked(a) && !(await ensure("employer"))) return;
     setBusy(true); setNotice(null);
     try { replace(await moveApplication(a, to, "employer", employer.uid)); setNotice({ ok: true, text: `${a.applicantName || "Applicant"} → ${stageLabel(to)}` }); }
     catch (e) {
@@ -104,6 +108,7 @@ export function JobPipeline({ job, apps, employer, onAppsChange, onJobPatch = ()
   const willSkip = Math.max(0, firstTimers - slotsLeft);
   const applyBulk = async () => {
     if (!plan?.update.length) return;
+    if (firstTimers > 0 && !(await ensure("employer"))) return; // Consent (Dec 2026)
     setBusy(true); setNotice(null);
     try {
       const res = await bulkMoveApplications(plan.update, bulkStage, employer.uid, bulkNote);

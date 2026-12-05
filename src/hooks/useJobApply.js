@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadAppliedJobIds } from "../lib/applications";
 import { loadJobProfile } from "../lib/jobProfiles";
+import { useConsent } from "../components/consent/consentContext";
 
 // Shared apply-to-job state for every page with an Apply button (job lists,
 // job detail, saved jobs). The sheet itself is <JobApplyModal {...state} />:
@@ -10,6 +11,7 @@ export function useJobApply(user, isGuest, onRequireLogin) {
   const [appliedJobIds, setAppliedJobIds] = useState(new Map()); // jobId → "applied" | "shortlisted" | "declined"
   const [applyingJob, setApplyingJob] = useState(null);
   const [profile, setProfile] = useState(null); // null = not loaded yet
+  const { ensure } = useConsent();
 
   const uid = user?.uid;
   useEffect(() => {
@@ -21,11 +23,13 @@ export function useJobApply(user, isGuest, onRequireLogin) {
     return () => { cancelled = true; };
   }, [uid]);
 
-  const openApply = (job) => {
+  const openApply = async (job) => {
     if (isGuest || !uid) { onRequireLogin(); return; }
     const raw = job?.raw || job;
     if (raw.postedByUid === uid) return;      // can't apply to your own listing
     if (appliedJobIds.has(raw.id)) return;     // already applied
+    // Consent (Dec 2026): no applying until the seeker screen is done.
+    if (!(await ensure("seeker"))) return;
     setApplyingJob(raw);
     if (!profile) {
       loadJobProfile(user)

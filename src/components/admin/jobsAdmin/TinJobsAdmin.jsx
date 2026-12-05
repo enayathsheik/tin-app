@@ -16,10 +16,11 @@ import { CandidatePage } from "./CandidatePage";
 import { JobActions } from "./JobActions";
 import { JobApplicantsPage } from "./JobApplicantsPage";
 import { OverviewTab } from "./OverviewTab";
+import { ConsentsTab } from "./ConsentsTab";
 import { DataTable, Email, FilterBar, Phone, Pill, ResumeButton } from "./bits";
 import { dash, fmtDate, linkBtn } from "./format";
 
-const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"]];
+const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"], ["consents", "Consents & unlocks"]];
 
 export function TinJobsAdmin() {
   return isSuperAdmin() ? <Dashboard /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
@@ -121,7 +122,7 @@ function Dashboard() {
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--b2)", background: tab === id ? "var(--acc)" : "#fff", color: tab === id ? "#fff" : "var(--t1)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-            {label}{id === "overview" ? (approvals.length ? ` (${approvals.length} to approve)` : "") : ` (${{ seekers, businesses, jobs }[id].length})`}
+            {label}{id === "overview" ? (approvals.length ? ` (${approvals.length} to approve)` : "") : id === "consents" ? "" : ` (${{ seekers, businesses, jobs }[id].length})`}
           </button>
         ))}
       </div>
@@ -129,6 +130,7 @@ function Dashboard() {
       {tab === "overview" && <OverviewTab approvals={approvals} activity={activity} onChanged={onDecided} onOpenJob={openJob} onOpenCandidate={openCandidate} seekersById={seekersById} />}
       {tab === "seekers" && <SeekersTab seekers={seekers} f={filters.seekers} set={setF("seekers")} onOpen={openCandidate} />}
       {tab === "businesses" && <BusinessesTab businesses={businesses} f={filters.businesses} set={setF("businesses")} />}
+      {tab === "consents" && <ConsentsTab users={load.data?.users} />}
       {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
     </div>
   );

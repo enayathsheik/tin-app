@@ -4,7 +4,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loadMyLiveJobs, shortlistFromSearch } from "../../../lib/findCandidates";
-import { loadApplicationContact, openApplicationCv } from "../../../lib/applications";
+import { openApplicationCv } from "../../../lib/applications";
+import { NO_CONSENT_TEXT, useContactReveal } from "../../consent/ContactReveal";
+import { useConsent } from "../../consent/consentContext";
 import { messageAboutApplication } from "../../../lib/jobMessages";
 import { SHORTLIST_FULL_MESSAGE, hasLimit, isShortlistFull, shortlistsUsedText } from "../../../utils/shortlist.js";
 import { useShortlistLimit } from "../../../hooks/useShortlistLimit";
@@ -21,7 +23,9 @@ export function ShortlistForJob({ person, user, jobs, onShortlisted, onOpenJob }
   const [jobId, setJobId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ code: "", text: "" });
-  const [done, setDone] = useState(null); // { app, contact, status, leftToday }
+  const [done, setDone] = useState(null); // { app, status, leftToday }
+  const { revealed, reveal, modal } = useContactReveal(user);
+  const { ensure } = useConsent();
 
   useEffect(() => {
     let cancelled = false;
@@ -40,12 +44,13 @@ export function ShortlistForJob({ person, user, jobs, onShortlisted, onOpenJob }
   const postButton = <button type="button" onClick={() => navigate("/jobs/post")} style={{ ...primary, marginTop: 10 }}>+ Post a Job</button>;
 
   const go = async () => {
+    if (!(await ensure("employer"))) return; // Consent (Dec 2026)
     setBusy(true); setError({ code: "", text: "" });
     try {
       const r = await shortlistFromSearch(jobId, person.uid);
       const app = { id: r.applicationId, jobId, applicantUid: person.uid, applicantName: person.name || "", stage: "shortlisted", contactUnlockedAt: true };
       onShortlisted(jobId, r);
-      setDone({ app, contact: await loadApplicationContact(app), status: r.status, leftToday: r.leftToday });
+      setDone({ app, status: r.status, leftToday: r.leftToday });
     } catch (e) {
       setError({ code: e.code || "", text: e.message });
       // The job filled up (or changed) meanwhile: show its current state.
@@ -56,7 +61,9 @@ export function ShortlistForJob({ person, user, jobs, onShortlisted, onOpenJob }
   };
 
   if (done) {
-    const { app, contact } = done;
+    const { app } = done;
+    const shown = revealed[app.id];
+    const contact = shown && shown !== "none" ? shown : null;
     const cv = async () => {
       const win = window.open("", "_blank");
       try { await openApplicationCv({ ...app, ...contact }, win); } catch (e) { if (win) win.close(); setError({ code: "cv", text: "Couldn't open the CV: " + (e.message || e) }); }
@@ -71,7 +78,10 @@ export function ShortlistForJob({ person, user, jobs, onShortlisted, onOpenJob }
         <div role="status" style={{ fontSize: 14, color: "#15803d", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, padding: "10px 12px" }}>
           ✓ {done.status === "already" ? `You had already shortlisted ${person.name || "this person"} for ${job?.title || "this job"}. No extra shortlist was used.` : `${person.name || "This person"} is shortlisted for ${job?.title || "your job"}.`}
         </div>
-        {contact ? (
+        {modal}
+        {!shown ? (
+          <button type="button" onClick={() => reveal(app, job?.title)} style={{ ...primary, marginTop: 12 }}>👁 Show contact details</button>
+        ) : shown === "none" ? <div style={{ ...warn, marginTop: 12 }}>🔒 {NO_CONSENT_TEXT}</div> : contact ? (
           <div style={{ marginTop: 12, fontSize: 15, color: "var(--t1)", display: "grid", gap: 4 }}>
             {contact.applicantPhone && <b>{contact.applicantPhone}</b>}
             {contact.applicantEmail && <a href={`mailto:${contact.applicantEmail}`} style={{ color: "var(--t1)" }}>{contact.applicantEmail}</a>}
@@ -123,7 +133,7 @@ export function ShortlistForJob({ person, user, jobs, onShortlisted, onOpenJob }
         <div role="status" style={{ ...warn, marginTop: 12 }}>{SHORTLIST_FULL_MESSAGE(limit)}<div>{postButton}</div></div>
       ) : (
         <>
-          <div style={{ fontSize: 12, color: "var(--t3)", margin: "12px 0" }}>{hasLimit(limit) ? "Uses 1 of this job’s shortlists and shows you" : "Shows you"} their phone, email and CV straight away. They’ll see it in My applications. Use these details only for hiring for this job.</div>
+          <div style={{ fontSize: 12, color: "var(--t3)", margin: "12px 0" }}>{hasLimit(limit) ? "Uses 1 of this job’s shortlists and lets you see" : "Lets you see"} their phone, email and CV if they agreed to share them. They’ll see it in My applications. Use these details only for hiring for this job.</div>
           <button type="button" disabled={busy || !job} onClick={go} style={{ ...primary, width: "100%", opacity: job ? 1 : 0.5 }}>{busy ? "Shortlisting…" : "Shortlist and show contact"}</button>
         </>
       )}

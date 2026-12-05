@@ -18,6 +18,7 @@ import { LANE_COLOR, btnOutline, btnPrimary, card, heading } from "../components
 import { Choice, Field, Pick } from "../components/jobs/WizardFields";
 import { FindYourBusiness } from "../components/jobs/FindYourBusiness";
 import { PriceTag } from "../components/jobs/PriceTag";
+import { useConsent } from "../components/consent/consentContext";
 
 // Per-device autosave so a reload doesn't lose the wizard. Wrapped in
 // try/catch: storage can be blocked, and the wizard must still work.
@@ -39,6 +40,7 @@ const EVP_OPTIONS = [
 // Business → The job → Pay → Why work with you → Review & publish.
 export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast }) {
   const { jobId } = useParams();
+  const { ensure } = useConsent();
   const isEdit = !!jobId;
   const navigate = useNavigate();
   const key = user?.uid ? draftKey(user.uid, jobId) : null;
@@ -120,6 +122,8 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
       const errs = validateStep(s, draft);
       if (errs.length) { setStep(s); setErrors(errs); return; }
     }
+    // Consent (Dec 2026): employer screen before posting.
+    if (!(await ensure("employer"))) return;
     setSaving(true);
     try {
       const result = isEdit ? await updateJob(user, existing, draft, store) : { ...(await createJob(user, draft, store)), changed: true };

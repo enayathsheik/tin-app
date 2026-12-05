@@ -7,6 +7,7 @@
 //   npm run test:rules
 import { readFileSync } from "fs";
 import { beforeAll, beforeEach, afterAll, describe, it, expect } from "vitest";
+import { seedConsents } from "./consentHelper.js";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch, deleteDoc } from "firebase/firestore";
 import { stageUpdate } from "../../src/utils/applications.js";
@@ -35,6 +36,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await testEnv.clearFirestore();
+  await seedConsents(testEnv, [EMP]); // consent gate (Dec 2026)
   await testEnv.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     await setDoc(doc(db, "config", "pricing"), { betaMode: false });

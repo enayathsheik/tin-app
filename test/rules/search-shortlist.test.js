@@ -4,6 +4,7 @@
 // Firestore + Storage emulators only — never production:  npm run test:rules
 import { readFileSync } from "fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { seedConsents } from "./consentHelper.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Timestamp, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { getBytes, ref, uploadBytes } from "firebase/storage";
@@ -35,6 +36,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await testEnv.clearFirestore();
+  await seedConsents(testEnv, [EMP, EMP2, CAND]); // consent gate (Dec 2026)
   await testEnv.withSecurityRulesDisabled(async (c) => {
     const d = c.firestore();
     for (const uid of [EMP, EMP2]) await setDoc(doc(d, "users", uid), { name: uid, role: "employer" });

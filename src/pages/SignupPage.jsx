@@ -28,6 +28,9 @@ function Shell({ title, onLogin, children }) {
       <div style={{ textAlign: "center", fontSize: 14, color: "var(--t2)", marginTop: 16 }}>
         Already have an account? <button type="button" onClick={onLogin} style={{ background: "none", border: "none", padding: 0, color: "var(--acc)", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}>Log in · लॉग इन</button>
       </div>
+      <div style={{ textAlign: "center", fontSize: 12, color: "var(--t3)", marginTop: 10 }}>
+        By creating an account you agree to the TIN <Link to="/terms" target="_blank" style={{ color: "var(--acc)", fontWeight: 700 }}>Terms</Link> and <Link to="/privacy" target="_blank" style={{ color: "var(--acc)", fontWeight: 700 }}>Privacy Policy</Link>. You'll be asked for your data-sharing consent before your profile or job goes live.
+      </div>
     </div></div>
   );
 }

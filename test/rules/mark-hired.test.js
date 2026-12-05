@@ -3,6 +3,7 @@
 // never production:  npm run test:rules
 import { readFileSync } from "fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { seedConsents } from "./consentHelper.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Timestamp, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { getBytes, ref, uploadBytes } from "firebase/storage";
@@ -30,6 +31,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await testEnv.clearFirestore();
+  await seedConsents(testEnv, [EMP, EMP2, CAND]); // consent gate (Dec 2026)
   await testEnv.withSecurityRulesDisabled(async (c) => {
     const d = c.firestore();
     await setDoc(doc(d, "jobListings", JOB), { postedByUid: EMP, status: "approved", jobStatus: "live", shortlistCount: 1 });

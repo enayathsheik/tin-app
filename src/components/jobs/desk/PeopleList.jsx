@@ -1,12 +1,14 @@
 // Employer Desk (C): the people in one bucket (shortlisted, contacted, …), with
 // one-tap Call and Message. Everyone here is past Shortlisted, so their contact
-// is already unlocked (L8); it's read from the private contact doc, a page at
-// a time, under the same rules as everywhere else.
-import { useEffect, useState } from "react";
+// is already unlocked (L8); it's read from the private contact doc only after
+// the employer confirms the contact pop-up (consent, Dec 2026), under the same
+// rules as everywhere else.
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { canMarkHired, currentStage, isFromSearch } from "../../../utils/applications.js";
 import { PEOPLE_BUCKETS, peopleIn } from "../../../utils/employerDesk.js";
-import { loadApplicationContact, moveApplication, openApplicationCv } from "../../../lib/applications";
+import { moveApplication, openApplicationCv } from "../../../lib/applications";
+import { NO_CONSENT_TEXT, useContactReveal } from "../../consent/ContactReveal";
 import { messageAboutApplication } from "../../../lib/jobMessages";
 import { StagePill } from "../ApplicationBits";
 import { card, heading } from "../jobsStyle";
@@ -23,7 +25,7 @@ const about = (a) => [a.profileSnapshot?.role, a.profileSnapshot?.city, a.profil
 export function PeopleList({ bucket, apps, jobsById, employer, showJob = false, onAppChange }) {
   const navigate = useNavigate();
   const [shown, setShown] = useState(PAGE);
-  const [contacts, setContacts] = useState({}); // appId → contact, or null when there is none
+  const { revealed: contacts, reveal, modal } = useContactReveal(employer); // appId → contact | "none"
   const [openId, setOpenId] = useState(null);
   const [startWith, setStartWith] = useState(null); // "hired" opens its confirm step
   const [busyId, setBusyId] = useState("");
@@ -31,17 +33,6 @@ export function PeopleList({ bucket, apps, jobsById, employer, showJob = false, 
 
   const people = peopleIn(apps, bucket);
   const page = people.slice(0, shown);
-  const missing = page.filter(a => !(a.id in contacts)).map(a => a.id).join();
-  useEffect(() => {
-    if (!missing) return;
-    let cancelled = false;
-    const need = page.filter(a => !(a.id in contacts));
-    Promise.all(need.map(a => loadApplicationContact(a).then(c => [a.id, c]))).then(found => {
-      if (!cancelled) setContacts(p => ({ ...p, ...Object.fromEntries(found) }));
-    });
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `missing` names exactly the ones to load
-  }, [missing]);
 
   const run = async (a, fn) => {
     setBusyId(a.id); setError("");
@@ -62,11 +53,13 @@ export function PeopleList({ bucket, apps, jobsById, employer, showJob = false, 
   return (
     <div>
       <h2 style={{ ...heading, fontSize: 20, margin: "0 0 8px" }}>{label} · {people.length}</h2>
+      {modal}
       {error && <div role="alert" style={{ fontSize: 13, color: "#b91c1c", marginBottom: 10 }}>⚠ {error}</div>}
       {people.length === 0 && <div style={{ ...card, padding: "24px 16px", textAlign: "center", fontSize: 14, color: "var(--t3)" }}>Nobody here yet.</div>}
       <div style={{ display: "grid", gap: 8 }}>
         {page.map(a => {
-          const contact = contacts[a.id];
+          const shown = contacts[a.id];
+          const contact = shown && shown !== "none" ? shown : null;
           const stage = currentStage(a);
           const iv = a.interview?.date && ["int_invited", "int_scheduled", "int_rescheduled"].includes(stage) ? `${a.interview.date} ${a.interview.time || ""} · ${a.interview.mode || ""}` : "";
           return (
@@ -81,6 +74,7 @@ export function PeopleList({ bucket, apps, jobsById, employer, showJob = false, 
                 <StagePill stage={stage} />
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                {!shown && <button type="button" onClick={() => reveal(a, jobsById[a.jobId]?.title || a.jobSnapshot?.title)} style={primary}>👁 Show contact</button>}
                 {contact?.applicantPhone && <a href={`tel:${contact.applicantPhone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${name(a)}`} style={primary}>📞 Call</a>}
                 <button type="button" disabled={busyId === a.id} onClick={() => message(a)} aria-label={`Message ${name(a)}`} style={outline}>💬 Message</button>
                 {(contact?.resumePath || contact?.resumeUrl) && <button type="button" onClick={() => openCv(a, contact)} style={outline}>📄 CV</button>}
@@ -88,7 +82,9 @@ export function PeopleList({ bucket, apps, jobsById, employer, showJob = false, 
                 {canMarkHired(a) && <button type="button" onClick={() => { setStartWith("hired"); setOpenId(a.id); }} style={{ ...outline, color: "#15803d", borderColor: "#86efac" }}>🎉 Mark as hired</button>}
                 <button type="button" onClick={() => setOpenId(a.id)} style={outline}>More…</button>
               </div>
-              {a.id in contacts && !contact?.applicantPhone && <div style={{ fontSize: 12, color: "var(--t3)", marginTop: 6 }}>No phone number on file.</div>}
+              {contact && (contact.applicantPhone || contact.applicantEmail) && <div style={{ fontSize: 13, color: "var(--t1)", display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 6 }}>{contact.applicantPhone && <span>{contact.applicantPhone}</span>}{contact.applicantEmail && <a href={`mailto:${contact.applicantEmail}`} style={{ color: "var(--t1)" }}>{contact.applicantEmail}</a>}</div>}
+              {contact && !contact.applicantPhone && <div style={{ fontSize: 12, color: "var(--t3)", marginTop: 6 }}>No phone number on file.</div>}
+              {shown === "none" && <div style={{ fontSize: 12, color: "var(--t3)", marginTop: 6 }}>🔒 {NO_CONSENT_TEXT}</div>}
             </div>
           );
         })}

@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  INTERVIEW_MODES, canMarkHired, cleanInterview, currentStage, interviewComplete, isContactUnlocked, isFinal, isFromSearch, stageLabel,
+  INTERVIEW_MODES, canMarkHired, cleanInterview, currentStage, interviewComplete, isContactUnlocked, isFinal, isFromSearch, stageLabel, unlocksContact,
 } from "../../../utils/applications.js";
 import { defaultNote, moveOptions, nextAction } from "../../../utils/employerDesk.js";
-import { loadApplicationContact, moveApplication, openApplicationCv } from "../../../lib/applications";
+import { moveApplication, openApplicationCv } from "../../../lib/applications";
+import { NO_CONSENT_TEXT, useContactReveal } from "../../consent/ContactReveal";
+import { useConsent } from "../../consent/consentContext";
 import { messageAboutApplication } from "../../../lib/jobMessages";
 import { MilestoneTracker, StagePill, TinProfileCard } from "../ApplicationBits";
 
@@ -33,15 +35,12 @@ export function ApplicantDetail({ app, job, employer, onChange, startWith = null
   const stage = currentStage(app);
   const final = isFinal(stage);
   // L8: phone / email / CV come from the private contact doc once unlocked.
+  // Consent (Dec 2026): read only after the confirm pop-up, every time.
   const unlocked = isContactUnlocked(app);
-  const [contactState, setContactState] = useState({ id: null, contact: null });
-  useEffect(() => {
-    let cancelled = false;
-    loadApplicationContact(app).then(c => { if (!cancelled) setContactState({ id: `${app.id}:${unlocked}`, contact: c }); });
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the app or its lock state changes
-  }, [app.id, unlocked]);
-  const contact = contactState.id === `${app.id}:${unlocked}` ? contactState.contact : null;
+  const { revealed, reveal, modal } = useContactReveal(employer);
+  const { ensure } = useConsent();
+  const shown = revealed[app.id];
+  const contact = shown && shown !== "none" ? shown : null;
   const withContact = contact ? { ...app, ...contact } : app;
   const hasCv = !!(contact?.resumePath || contact?.resumeUrl);
   const cvAttached = hasCv || !!app.hasCv;
@@ -67,6 +66,8 @@ export function ApplicantDetail({ app, job, employer, onChange, startWith = null
 
   const doMove = (to, n = note) => run(async () => {
     if (ASKS.includes(to) && !n.trim()) throw new Error("Write what you need from them.");
+    // Consent (Dec 2026): a first shortlist needs the employer screen done.
+    if (!unlocked && unlocksContact(to) && !(await ensure("employer"))) return;
     const updated = await moveApplication(app, to, "employer", employer.uid, { note: n });
     onChange(updated);
     setMoveTo(""); setNote("");
@@ -78,6 +79,7 @@ export function ApplicantDetail({ app, job, employer, onChange, startWith = null
     if (!interviewComplete(i)) { setError("Add the date, time and (for in-person) the place."); return; }
     const to = INTERVIEW_NOW.includes(stage) ? "int_rescheduled" : "int_invited";
     run(async () => {
+      if (!unlocked && !(await ensure("employer"))) return;
       onChange(await moveApplication(app, to, "employer", employer.uid, { interview: i, note }));
       setShowInvite(false); setNote("");
     });
@@ -109,14 +111,21 @@ export function ApplicantDetail({ app, job, employer, onChange, startWith = null
         {stage !== "withdrawn" && <button type="button" disabled={busy} onClick={openChat} style={outline}>💬 Message</button>}
         {hasCv && <button type="button" onClick={openCv} style={outline}>📄 CV</button>}
       </div>
+      {modal}
       {unlocked ? (
+        !shown ? (
+          <button type="button" onClick={() => reveal(app, job?.title || job?.jobTitle)} style={{ ...primary, marginTop: 8 }}>👁 Show contact details</button>
+        ) : shown === "none" ? (
+          <div style={{ fontSize: 13, color: "var(--t2)", background: "var(--s2)", borderRadius: 8, padding: "8px 10px", marginTop: 8 }}>🔒 {NO_CONSENT_TEXT}</div>
+        ) : (
         <>
           <div style={{ fontSize: 13, color: "var(--t1)", display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 8 }}>
             {contact?.applicantPhone && <span>{contact.applicantPhone}</span>}
             {contact?.applicantEmail && <a href={`mailto:${contact.applicantEmail}`} style={{ color: "var(--t1)" }}>{contact.applicantEmail}</a>}
           </div>
-          <div style={{ fontSize: 11, color: "var(--t3)", marginTop: 2 }}>Phone, email and CV are shown because you shortlisted this {isFromSearch(app) ? "person" : "applicant"}.</div>
+          <div style={{ fontSize: 11, color: "var(--t3)", marginTop: 2 }}>Phone, email and CV are shown because you shortlisted this {isFromSearch(app) ? "person" : "applicant"} and they agreed to share them. Use them only for this job.</div>
         </>
+        )
       ) : (
         <div style={{ fontSize: 13, color: "var(--t2)", background: "var(--s2)", borderRadius: 8, padding: "8px 10px", marginTop: 8 }}>
           🔒 Phone, email{cvAttached ? " and CV" : ""} unlock when you shortlist this applicant. You can message them on TIN any time.

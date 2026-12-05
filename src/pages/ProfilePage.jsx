@@ -118,7 +118,11 @@ export function ProfilePage({ user, onUpdateUser, showJobPosts = true }) {
     <div className="prof-pg">
       <div className="prof-wrap">
         {/* L8: Privacy page link from the account screen. */}
-        <div style={{ textAlign: "right", fontSize: 12, marginBottom: 6 }}><Link to="/privacy" style={{ color: "var(--acc)", fontWeight: 700 }}>Privacy</Link></div>
+        {/* Consent (Dec 2026): Profile → Privacy & Consent. */}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, fontSize: 12, marginBottom: 6 }}>
+          <Link to="/account/privacy" style={{ color: "var(--acc)", fontWeight: 700 }}>🔒 Privacy &amp; Consent</Link>
+          <Link to="/privacy" style={{ color: "var(--acc)", fontWeight: 700 }}>Privacy Policy</Link>
+        </div>
         <div className="prof-hero">
           <div className="prof-top">
             <div className="prof-av">{user.name.charAt(0).toUpperCase()}</div>

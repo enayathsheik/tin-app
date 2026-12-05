@@ -400,6 +400,7 @@ service cloud.firestore {
         return (request.resource.data.get("stage", "") in contactUnlockStages() && !contactUnlocked(resource.data))
           ? request.resource.data.get("contactUnlockedAt", null) == request.time
             && shortlistSlotOk()
+            && employerConsented() // Consent (Dec 2026): employer screen done
           : !request.resource.data.diff(resource.data).affectedKeys().hasAny(["contactUnlockedAt", "shortlistSlot"]);
       }
       // L10: a first shortlist must take a slot created in the same batch.
@@ -416,7 +417,9 @@ service cloud.firestore {
         allow read: if isAdmin() || (request.auth != null && docId == "contact" && (
              get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", "") == request.auth.uid
           || (managesJob(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("jobId", ""))
-              && contactUnlocked(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data))));
+              && contactUnlocked(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data)
+              // Consent (Dec 2026): only while the candidate shares their data.
+              && candidateSharesData(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", "")))));
         allow create: if isAdmin() || (request.auth != null && docId == "contact"
           && getAfter(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", "") == request.auth.uid
           && request.resource.data.keys().hasOnly(["applicantPhone", "applicantEmail", "resumePath", "resumeFileName", "createdAt"])
@@ -747,6 +750,112 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/stores/$(storeId)).data.contributorId == uid;
     }
     // ══ END BUSINESS OBJECTS ═════════════════════════════════
+
+    // ══ DATA-SHARING CONSENT (Dec 2026) ═════════════════════
+    // src/data/consent.js (texts, CURRENT_TERMS_VERSION) and src/lib/consent.js.
+    // consents: append-only history. Nobody — not even the admin — may change
+    // or delete a record; the user reads their own, the admin reads all.
+    match /consents/{recordId} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.get("uid", "") == request.auth.uid);
+      allow create: if request.auth != null && consentRecordOk(request.resource.data);
+      allow update, delete: if false;
+    }
+    // consentState/{uid}: the user's current choices per kind. Each change
+    // must point at a consents record created in the same batch with the
+    // same boxes and version, so the state never drifts from the history.
+    match /consentState/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["seeker", "employer", "updatedAt"])
+        && request.resource.data.get("updatedAt", null) == request.time
+        && (!consentKindChanged("seeker") || consentEntryOk("seeker"))
+        && (!consentKindChanged("employer") || consentEntryOk("employer"));
+      allow delete: if false;
+    }
+    // Every time an employer opens a candidate's contact details (after the
+    // in-app confirm). Write-once; super admin reads.
+    match /contactUnlocks/{unlockId} {
+      allow read: if isAdmin();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(["employerUid", "businessId", "candidateUid", "jobId", "createdAt"])
+        && request.resource.data.employerUid == request.auth.uid
+        && request.resource.data.candidateUid is string
+        && request.resource.data.jobId is string
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/jobApplications/$(request.resource.data.jobId + "_" + request.resource.data.candidateUid))
+        && get(/databases/$(database)/documents/jobListings/$(request.resource.data.jobId)).data.get("postedByUid", "") == request.auth.uid;
+      allow update, delete: if false;
+    }
+    // Profile → Privacy & Consent → "Delete my account" (one per user).
+    match /deletionRequests/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["uid", "status", "createdAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // Keep in sync with CURRENT_TERMS_VERSION in src/data/consent.js.
+    function currentTermsVersion() {
+      return 1;
+    }
+    function boolBoxes(b, keys) {
+      return b is map && b.keys().hasOnly(keys) && b.keys().hasAll(keys)
+        && b.values().hasOnly([true, false]);
+    }
+    function consentRecordOk(d) {
+      return d.keys().hasOnly(["uid", "role", "businessId", "businessName", "boxes", "termsVersion", "language", "source", "createdAt"])
+        && d.uid == request.auth.uid
+        && d.role in ["jobseeker", "employer"]
+        && (d.role == "jobseeker"
+            ? (boolBoxes(d.boxes, ["terms", "dataShare", "address", "salary", "alerts", "adult"])
+               && !d.keys().hasAny(["businessId", "businessName"]))
+            : boolBoxes(d.boxes, ["terms", "shareRecruiter", "undertaking", "genuine", "authorised"]))
+        && (d.get("businessName", "") is string && d.get("businessName", "").size() <= 200)
+        && d.termsVersion == currentTermsVersion()
+        && d.language in ["en", "hi"]
+        && d.get("source", "screen") in ["screen", "privacy_page"]
+        && d.createdAt == request.time;
+    }
+    function consentKindChanged(kind) {
+      return resource == null
+        ? request.resource.data.keys().hasAny([kind])
+        : request.resource.data.diff(resource.data).affectedKeys().hasAny([kind]);
+    }
+    function consentEntryOk(kind) {
+      let e = request.resource.data.get(kind, {});
+      let rec = /databases/$(database)/documents/consents/$(e.get("recordId", "_"));
+      return e is map
+        && e.keys().hasOnly(["boxes", "termsVersion", "recordId", "at"])
+        && e.get("at", null) == request.time
+        && !exists(rec) && existsAfter(rec)
+        && getAfter(rec).data.uid == request.auth.uid
+        && getAfter(rec).data.role == (kind == "employer" ? "employer" : "jobseeker")
+        && getAfter(rec).data.boxes == e.get("boxes", null)
+        && getAfter(rec).data.termsVersion == e.get("termsVersion", null);
+    }
+    // Unlock gate: the candidate's "share phone, email, CV" box is ON now.
+    function candidateSharesData(uid) {
+      return exists(/databases/$(database)/documents/consentState/$(uid))
+        && get(/databases/$(database)/documents/consentState/$(uid)).data
+             .get("seeker", {}).get("boxes", {}).get("dataShare", false) == true;
+    }
+    // The employer screen is done at the current version, all boxes ticked.
+    function employerConsented() {
+      return exists(/databases/$(database)/documents/consentState/$(request.auth.uid))
+        && employerEntryOk(get(/databases/$(database)/documents/consentState/$(request.auth.uid)).data.get("employer", {}));
+    }
+    function employerEntryOk(e) {
+      return e.get("termsVersion", 0) >= currentTermsVersion()
+        && e.get("boxes", {}).get("terms", false) == true
+        && e.get("boxes", {}).get("shareRecruiter", false) == true
+        && e.get("boxes", {}).get("undertaking", false) == true
+        && e.get("boxes", {}).get("genuine", false) == true
+        && e.get("boxes", {}).get("authorised", false) == true;
+    }
+    // ══ END CONSENT ═════════════════════════════════════════
 
     // L10/L9: admin-set launch config (config/pricing). Public read so the
     // screens can show limits and prices; only the TIN admin writes.

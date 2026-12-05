@@ -37,6 +37,10 @@ import { SkilledOtpPage } from "./pages/SkilledOtpPage";
 import { StoreProfilePage } from "./pages/StoreProfilePage";
 import { StoreEditPage } from "./pages/StoreEditPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
+import { TermsPage } from "./pages/TermsPage";
+import { PrivacyConsentPage } from "./pages/PrivacyConsentPage";
+import { ConsentProvider } from "./components/consent/ConsentProvider";
+import { Footer } from "./components/shared/Footer";
 import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { FEATURES, isPageEnabled, needsDirectory, usesEmployerMenus } from "./data/features";
@@ -264,7 +268,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <ConsentProvider user={user}>
       <style>{G}</style>
       <div className="app light" style={{background:"#f4f5f7",color:"#080808",minHeight:"100vh"}}>
         <nav className="topbar">
@@ -416,6 +420,8 @@ export default function App() {
             <Route path="/store/:storeId/edit" element={<StoreEditPage user={user} isGuest={!user} onRequireLogin={() => { setPendingPath(location.pathname); setShowLoginPage(true); }} />} />
             <Route path="/conversations/*" element={<ConversationsPage user={user} />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/account/privacy" element={<PrivacyConsentPage user={user} isGuest={!user} onRequireLogin={() => { setPendingPath("/account/privacy"); setShowLoginPage(true); }} />} />
             {/* react-router route segments must be fully static or fully dynamic —
                 "/@:handle" never matches, so this takes the whole segment and
                 PublicProfilePage itself validates/strips the "@" prefix. */}
@@ -423,10 +429,11 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
+        <Footer slim />
         {/* L3: Search Jobs / Post a Job by user type (src/utils/jobRoles.js). */}
         <FloatingJobActions user={user} page={page} />
         <Toast {...toast} />
       </div>
-    </>
+    </ConsentProvider>
   );
 }
