@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { labelOf, URGENCY } from "../../data/jobsTaxonomy.js";
 import { LaneMarker } from "./jobsUi";
 import { LANE_COLOR, btnMuted, btnPrimary, card, chip, payLine } from "./jobsStyle";
+import { ShareJobButton } from "./ShareJobButton";
 
 // One job in a list: lane colour marker, title, business, location, chips,
 // pay, and the apply state — same information order as the prototype's
@@ -42,7 +43,11 @@ export function JobRow({ job, isOwnListing, alreadyApplied, onApply, closed = fa
         {pay && <div style={{ fontSize: 13, fontWeight: 700, color: "var(--acc)" }}>{pay}</div>}
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
-        <LaneMarker lane={lane} />
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {/* Dec 2026: forward a job to a friend (not on closed ones). */}
+          {!closed && <ShareJobButton job={job} iconOnly style={{ minWidth: 40, minHeight: 40, border: "none", background: "none", fontSize: 18, cursor: "pointer", padding: 0 }} />}
+          <LaneMarker lane={lane} />
+        </div>
         {closed ? (
           <button disabled style={btnMuted}>Closed</button>
         ) : isOwnListing ? (

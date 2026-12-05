@@ -8,7 +8,7 @@ import {
 import {
   WIZARD_STEPS, draftFromJob, emptyDraft, isShortAssignment, validateStep,
 } from "../utils/jobDraft.js";
-import { formatPay } from "../utils/jobModel.js";
+import { formatPay, normaliseJob } from "../utils/jobModel.js";
 import { createJob, loadJobForEdit, loadLinkedStore, updateJob } from "../lib/jobsPost";
 import { loadMyPostingBlock } from "../lib/jobModeration";
 import { isTakenDown, takedownReason } from "../utils/jobModeration.js";
@@ -19,6 +19,7 @@ import { Choice, Field, Pick } from "../components/jobs/WizardFields";
 import { FindYourBusiness } from "../components/jobs/FindYourBusiness";
 import { PriceTag } from "../components/jobs/PriceTag";
 import { useConsent } from "../components/consent/consentContext";
+import { ShareJobButton } from "../components/jobs/ShareJobButton";
 
 // Per-device autosave so a reload doesn't lose the wizard. Wrapped in
 // try/catch: storage can be blocked, and the wizard must still work.
@@ -61,6 +62,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(null); // { id, status, changed }
+  const [shareJob, setShareJob] = useState(null); // Dec 2026: "share it" after posting
 
   // Load: linked store, the job being edited, and any autosaved progress.
   useEffect(() => {
@@ -137,6 +139,15 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
     setSaving(false);
   };
 
+  // Dec 2026: once a job is live, load it for the share buttons.
+  useEffect(() => {
+    if (!done?.id || done.status !== "approved") return;
+    let cancelled = false;
+    loadJobForEdit(done.id).then(raw => { if (!cancelled && raw && (raw.jobStatus || "live") === "live") setShareJob(normaliseJob(raw)); })
+      .catch(e => console.warn("[post-job] share load failed:", e));
+    return () => { cancelled = true; };
+  }, [done?.id, done?.status]);
+
   const payPreview = useMemo(() => {
     if (!draft) return "";
     const p = draft.pay;
@@ -189,8 +200,15 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
             : down ? "TIN took this job down, so it still doesn't show on TIN Jobs. Please contact TIN to have it checked again."
             : "This job isn't showing on TIN Jobs right now. You can see it in your Employer Desk."}
         </p>
+        {live && shareJob && (
+          <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, padding: "14px 16px", margin: "0 auto 16px", maxWidth: 460 }}>
+            <div style={{ fontWeight: 800, fontSize: 15, color: "var(--t1)", marginBottom: 4 }}>📣 Share it to get more applicants</div>
+            <div style={{ fontSize: 13, color: "var(--t2)", marginBottom: 10 }}>WhatsApp, LinkedIn, Facebook, or a ready-made poster for Instagram and your WhatsApp status.</div>
+            <ShareJobButton job={shareJob} label="Share this job" style={{ ...btnPrimary, minHeight: 44 }} />
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-          <button onClick={() => navigate(`/jobs/${done.id}`)} style={btnPrimary}>See the listing</button>
+          <button onClick={() => navigate(`/jobs/${done.id}`)} style={live && shareJob ? btnOutline : btnPrimary}>See the listing</button>
           <button onClick={() => navigate("/jobs")} style={btnOutline}>Back to Jobs</button>
         </div>
       </div>
