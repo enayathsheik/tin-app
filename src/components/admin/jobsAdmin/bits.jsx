@@ -5,7 +5,12 @@ import { resumeUrl } from "../../../lib/jobsAdmin";
 const nowrap = { whiteSpace: "nowrap" };
 
 export const Phone = ({ value }) => (value ? <a href={`tel:${value.replace(/[^\d+]/g, "")}`} style={{ color: "inherit", ...nowrap }}>{value}</a> : "—");
-export const Email = ({ value }) => (value ? <a href={`mailto:${value}`} style={{ color: "inherit" }}>{value}</a> : "—");
+// Opens WhatsApp with a ready message (href from utils/jobsAdmin whatsappLink).
+export const WhatsApp = ({ href }) => (href
+  ? <a href={href} target="_blank" rel="noreferrer" title="Send a WhatsApp message"
+      style={{ display: "inline-block", marginLeft: 6, padding: "1px 7px", borderRadius: 8, background: "#dcfce7", color: "#15803d", fontSize: 11, fontWeight: 700, textDecoration: "none", ...nowrap }}>WhatsApp</a>
+  : null);
+export const Email =({ value }) => (value ? <a href={`mailto:${value}`} style={{ color: "inherit" }}>{value}</a> : "—");
 
 const STATE_STYLE = {
   open: ["#15803d", "#f0fdf4"], paused: ["#b45309", "#fffbeb"], pending: ["#b45309", "#fffbeb"],

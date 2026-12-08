@@ -12,7 +12,7 @@ const h3 = { fontSize: 15, fontWeight: 800, margin: "18px 0 8px", color: "var(--
 const SHORT = { terms: "Terms", dataShare: "Share contact", address: "Address", salary: "Salary", alerts: "Alerts", adult: "18+",
   shareRecruiter: "Share recruiter", undertaking: "Undertaking", genuine: "Genuine", authorised: "Authorised" };
 
-function BoxList({ role, boxes = {} }) {
+export function BoxList({ role, boxes = {} }) {
   const kind = role === "employer" ? "employer" : "seeker";
   return (
     <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>

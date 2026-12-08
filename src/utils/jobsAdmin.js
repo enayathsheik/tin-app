@@ -3,16 +3,18 @@
 // unit-tested in test/unit/jobsAdmin.test.js. Reads: src/lib/jobsAdmin.js.
 //
 // Who counts as what (docs/JOBS_BLUEPRINT.md §10):
-//  - job seeker: has a job profile, or applied to at least one job;
+//  - job seeker: has a job profile, applied to at least one job, or signed up
+//                with the jobseeker role (utils/jobRoles.js) — even with no
+//                profile and no applications yet;
 //  - employer:   posted a job, or the account is a business (retailer role, or
 //                linked to a store — the same signals as utils/jobRoles.js).
 // One account can be both.
-import { FUNCS, INDUSTRIES, LANES, TRADES, isKey, labelOf } from "../data/jobsTaxonomy.js";
+import { AVAIL, EDU, FUNCS, INDUSTRIES, LANES, TRADES, TYPES, isKey, labelOf } from "../data/jobsTaxonomy.js";
 import { currentStage, isContactUnlocked, isFromSearch } from "./applications.js";
 import { vacancyTab, weekRange } from "./employerDesk.js";
 import { normaliseJob } from "./jobModel.js";
-import { isApplyReady, profileFromDocs } from "./jobProfile.js";
-import { isEmployerByAccount } from "./jobRoles.js";
+import { isApplyReady, missingForApply, profileFromDocs } from "./jobProfile.js";
+import { isEmployerByAccount, isSeekerByAccount } from "./jobRoles.js";
 import { isSyntheticPhoneEmail } from "./phoneAuth.js";
 import { isTakenDown } from "./jobModeration.js";
 import { hasLimit, isShortlistFull, shortlistCountOf } from "./shortlist.js";
@@ -129,7 +131,8 @@ function profileState(p, q, u) {
 export function buildSeekers({ profiles, privates, users, applications, contacts = {} }) {
   const pubBy = byId(profiles), privBy = byId(privates), userBy = byId(users);
   const appsBy = groupBy(applications, "applicantUid");
-  const uids = new Set([...Object.keys(pubBy), ...Object.keys(privBy), ...Object.keys(appsBy)]);
+  const uids = new Set([...Object.keys(pubBy), ...Object.keys(privBy), ...Object.keys(appsBy),
+    ...users.filter(isSeekerByAccount).map(u => u.id)]);
   return [...uids].map(uid => {
     const p = pubBy[uid], q = privBy[uid] || {}, u = userBy[uid];
     const apps = (appsBy[uid] || []).slice()
@@ -141,21 +144,44 @@ export function buildSeekers({ profiles, privates, users, applications, contacts
     const functions = list(src.functions).map(k => labelOf(FUNCS, k)).filter(Boolean);
     const role = s(src.role);
     const expectedPay = s(q.expectedPay) || s(apps.find(a => s(a.expectedPay))?.expectedPay);
+    const lane = isKey(LANES, src.lane) ? src.lane : "";
+    const realName = s(p?.name) || s(apps[0]?.applicantName) || s(u?.name);
+    const phone = s(q.phone) || firstOf("applicantPhone") || accountPhone(u);
+    const city = s(src.city) || s(u?.city);
+    const resume = resumeSource(uid, { path: q.cv?.path, fileName: q.cv?.fileName })
+      || cs.map(c => contactResume(uid, c)).find(Boolean) || null;
     return {
       uid,
+      raw: { pub: p || null, priv: privBy[uid] || null, user: u || null },
       hasProfile: !!p,
-      lane: isKey(LANES, src.lane) ? src.lane : "",
+      lane,
       profile: profileState(p, q, u),
       joined: toDate(u?.createdAt) || toDate(p?.createdAt) || toDate(apps[apps.length - 1]?.createdAt),
-      name: s(p?.name) || s(apps[0]?.applicantName) || s(u?.name) || "(no name)",
-      phone: s(q.phone) || firstOf("applicantPhone") || accountPhone(u),
+      name: realName || "(no name)",
+      phone,
       email: realEmail(q.email) || realEmail(firstOf("applicantEmail")) || accountEmail(u),
-      city: s(src.city) || s(u?.city),
+      city,
       areas: s(src.areas),
       role,
       roles: [...new Set([...trades, ...functions])],
       roleText: [role, ...trades].filter(Boolean).join(", ") || functions.join(", "),
       skills: list(src.skills).map(s).filter(Boolean),
+      lookingFor: list(src.workTypePrefs).map(k => labelOf(TYPES, k)).filter(Boolean),
+      availability: labelOf(AVAIL, src.availability) || "",
+      languages: s(src.languages),
+      education: s(src.educationText) || labelOf(EDU, src.education) || "",
+      history: list(src.history).filter(h => h && typeof h === "object")
+        .map(h => [s(h.role), s(h.org), s(h.years)].filter(Boolean).join(" · ")).filter(Boolean),
+      projects: s(src.projects),
+      showPay: q.showPayToEmployers === true,
+      updated: toDate(p?.updatedAt),
+      accountRole: u ? ROLE_LABEL[u.role] || s(u.role) : "",
+      signUpMethod: signUpMethod(u),
+      accountEmail: accountEmail(u),
+      handle: s(u?.handle),
+      accountCreated: toDate(u?.createdAt),
+      lastLogin: toDate(u?.lastLoginAt) || toDate(u?.lastLogin),
+      missing: missingText({ name: realName, phone, role, trades: list(src.trades), city }, lane, resume),
       experienceYears: s(src.experienceYears),
       expectedPay,
       currentPay: s(q.currentPay) || s(apps.find(a => s(a.currentPay))?.currentPay),
@@ -164,13 +190,113 @@ export function buildSeekers({ profiles, privates, users, applications, contacts
       openToEmployers: typeof p?.openToEmployers === "boolean" ? p.openToEmployers : null,
       snapshot: src,
       created: toDate(p?.createdAt) || toDate(u?.createdAt) || toDate(apps[apps.length - 1]?.createdAt),
-      resume: resumeSource(uid, { path: q.cv?.path, fileName: q.cv?.fileName })
-        || cs.map(c => contactResume(uid, c)).find(Boolean) || null,
+      resume,
       applications: apps,
       applied: apps.filter(a => !isFromSearch(a)).length, // A2: found in search isn't applying
       shortlisted: apps.filter(isContactUnlocked).length,
     };
   }).sort(newestFirst);
+}
+
+// Mobile-number accounts sign in with an internal made-up email.
+export function signUpMethod(u) {
+  if (!u) return "";
+  if (isSyntheticPhoneEmail(s(u.email))) return "Mobile number";
+  return realEmail(u.email) ? "Email" : "";
+}
+
+// What the seeker still has to fill to apply (jobProfile.missingForApply),
+// plus "no resume". [] when nothing is missing.
+const MISSING_LABEL = { name: "name", phone: "mobile", role: "role", trades: "trade", city: "city" };
+export function missingText(pr, lane, resume) {
+  const miss = missingForApply(pr, lane).map(k => (k === "role" && !lane ? "role / trade" : MISSING_LABEL[k] || k));
+  return resume ? miss : [...miss, "no resume"];
+}
+
+// wa.me link with the "please complete your profile" message; "" when the
+// number isn't a 10-digit Indian mobile.
+export function whatsappLink(phone, name) {
+  let d = s(phone).replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (!/^\d{10}$/.test(d)) return "";
+  const who = s(name) && name !== "(no name)" ? s(name) : "there";
+  const text = `Hi ${who}, thanks for joining TIN Career Growth Portal. Please complete your job profile at tinit.in so employers can find you.`;
+  return `https://wa.me/91${d}?text=${encodeURIComponent(text)}`;
+}
+
+// ── Candidate page: "Other details" ──────────────────────────
+// Fields of the three raw docs the Candidate page already shows in its own
+// sections. Everything else is listed under "Other details", so a field added
+// later shows up without a code change.
+export const SHOWN_FIELDS = {
+  pub: ["name", "lane", "role", "functions", "trades", "experienceYears", "education", "educationText", "languages", "skills",
+    "history", "projects", "city", "areas", "workTypePrefs", "availability", "visibility", "openToEmployers", "createdAt", "updatedAt"],
+  priv: ["phone", "email", "expectedPay", "currentPay", "showPayToEmployers", "cv"],
+  user: ["name", "role", "email", "workEmail", "personalEmail", "phone", "handle", "createdAt", "lastLoginAt", "lastLogin", "city"],
+};
+// Search index and id fields: plumbing, not something about the person.
+const INTERNAL = new Set(["id", "uid", "searchable", "searchTokens", "cityKey", "expBand", "keywords"]);
+// (Case-sensitive "Id"/"Lower" suffixes: storeId, recordIds, nameLower — not "paid".)
+export const isInternalField = (k) => INTERNAL.has(k) || /keywords?$|tokens$|^search/i.test(k) || /(Ids?|Lower)$/.test(k);
+
+const looksLikeIso = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v);
+const isTimestamp = (v) => !!v && typeof v === "object" && (typeof v.toDate === "function" || (typeof v.seconds === "number" && typeof v.nanoseconds === "number"));
+const fmtDay = (d) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+// One stored value → plain text ("" = nothing to show). Timestamps and ISO
+// strings as dates, arrays as comma lists, objects as "key: value" pairs. A
+// phone account's internal email is never shown.
+export function fieldText(v) {
+  if (v == null || v === "") return "";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (v instanceof Date || isTimestamp(v) || looksLikeIso(v)) { const d = toDate(v); return d ? fmtDay(d) : ""; }
+  if (typeof v === "string") return isSyntheticPhoneEmail(v.trim()) ? "" : v.trim();
+  if (typeof v === "number") return String(v);
+  if (Array.isArray(v)) return v.map(x => (x && typeof x === "object" && !isTimestamp(x) && !Array.isArray(x)
+    ? Object.values(x).map(fieldText).filter(Boolean).join(" · ") : fieldText(x))).filter(Boolean).join(", ");
+  if (typeof v === "object") {
+    return Object.entries(v).filter(([k]) => !isInternalField(k))
+      .map(([k, x]) => [fieldLabel(k), fieldText(x)]).filter(([, t]) => t).map(([k, t]) => `${k}: ${t}`).join("; ");
+  }
+  return String(v);
+}
+// "openToEmployersAt" → "Open to employers at".
+export const fieldLabel = (k) => {
+  const w = String(k).replace(/_/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().trim();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
+// [{ doc, label, rows: [[label, text]] }] for the fields not shown elsewhere.
+const DOC_LABEL = { pub: "Job profile", priv: "Job profile (private)", user: "Account" };
+export function otherDetails(raw = {}, shown = SHOWN_FIELDS) {
+  return ["pub", "priv", "user"].map(docKey => {
+    const d = raw?.[docKey];
+    const skip = new Set(shown[docKey] || []);
+    const rows = d && typeof d === "object"
+      ? Object.keys(d).filter(k => !skip.has(k) && !isInternalField(k)).sort()
+        .map(k => [fieldLabel(k), fieldText(d[k])]).filter(([, t]) => t)
+      : [];
+    return { doc: docKey, label: DOC_LABEL[docKey], rows };
+  }).filter(g => g.rows.length);
+}
+
+// The latest job-seeker consent record (consents collection, newest first
+// or not) → what the Candidate page shows; null when none.
+export function seekerConsent(records = []) {
+  const mine = records.filter(r => r && r.role !== "employer")
+    .sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0));
+  if (!mine.length) return null;
+  const last = mine[0], boxes = last.boxes || {};
+  return {
+    dataShare: boxes.dataShare === true,
+    boxes,
+    at: toDate(last.createdAt),
+    termsVersion: s(last.termsVersion),
+    source: last.source === "privacy_page" ? "Privacy page" : "Consent screen",
+    language: s(last.language),
+    history: mine.map(r => ({ id: r.id, at: toDate(r.createdAt), dataShare: r.boxes?.dataShare === true, source: r.source === "privacy_page" ? "Privacy page" : "Consent screen" })),
+  };
 }
 
 // Applications whose private/contact doc is needed to complete a seeker row
@@ -447,11 +573,12 @@ export function applicantRow(app, seeker, contact, stageLabel) {
 // `link` = resume link already fetched for that row ("" when none).
 export const seekerExport = (r, link = "") => ({
   Name: r.name, Mobile: r.phone, Email: r.email, City: r.city, "Work areas": r.areas,
-  Lane: laneText(r.lane), "Profile complete": r.profile, Joined: ymd(r.joined),
+  Lane: laneText(r.lane), "Profile complete": r.profile, Missing: (r.missing || []).join(", "), Joined: ymd(r.joined),
   "Role / trade": r.roleText, "Functions / trades": r.roles.join(", "), Skills: r.skills.join(", "),
+  "Looking for": (r.lookingFor || []).join(", "), Languages: r.languages || "", Education: r.education || "", Availability: r.availability || "",
   "Experience (years)": r.experienceYears, "Expected pay": r.expectedPay, "Current pay": r.currentPay,
   "Pay hidden from employers": r.payHidden ? "Yes" : "",
-  "Profile created": ymd(r.created), "Has job profile": r.hasProfile ? "Yes" : "No (applied only)",
+  "Profile created": ymd(r.created), "Last updated": ymd(r.updated), Handle: r.handle ? `@${r.handle}` : "", "Sign-up method": r.signUpMethod || "", "Has job profile": r.hasProfile ? "Yes" : r.applications.length ? "No (applied only)" : "No",
   "Jobs applied": r.applied, "Times shortlisted": r.shortlisted, "Resume link": link,
 });
 export const businessExport = (r) => ({

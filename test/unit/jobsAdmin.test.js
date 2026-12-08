@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   BUSINESS_FILTER, EMPTY_FILTERS, JOB_FILTER, SEEKER_FILTER,
   activityExport, applicantRow, approvalExport, buildActivity, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
-  businessExport, contactsNeeded, distinct, filterRows, isBusinessStore, jobExport, jobState, matchesSearch, realEmail, resumeSource, seekerExport, summarise, toDate,
+  businessExport, contactsNeeded, distinct, filterRows, isBusinessStore, jobExport, jobState, matchesSearch, realEmail, resumeSource, seekerExport, summarise, toDate, ymd,
+  fieldText, isInternalField, otherDetails, seekerConsent, whatsappLink,
 } from "../../src/utils/jobsAdmin.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso), seconds: new Date(iso).getTime() / 1000 });
@@ -54,9 +55,91 @@ describe("job seekers", () => {
     expect(contactsNeeded({ privates, applications })).toEqual(["j1_c2"]);
   });
 
+  it("an account signed up as a job seeker counts, even with no profile and no applications", () => {
+    const u2 = [...users, { id: "js", name: "New Seeker", role: "jobseeker", phone: "9444444444", email: "js@x.com", city: "Nashik", createdAt: "2026-11-24T04:00:00" }];
+    const rows = buildSeekers({ profiles, privates, users: u2, applications, contacts });
+    expect(rows.map(x => x.uid).sort()).toEqual(["c1", "c2", "js"]);
+    const row = by(rows, "uid", "js");
+    expect(row).toMatchObject({
+      profile: "No profile", hasProfile: false, name: "New Seeker", phone: "9444444444", email: "js@x.com", city: "Nashik",
+      applications: [], applied: 0, shortlisted: 0, resume: null, snapshot: {},
+    });
+    expect(ymd(row.joined)).toBe("2026-11-24");
+    expect(row.raw).toEqual({ pub: null, priv: null, user: u2[u2.length - 1] });
+    expect(row).toMatchObject({ signUpMethod: "Email", accountRole: "Job seeker", accountEmail: "js@x.com", missing: ["role / trade", "no resume"] });
+    expect(seekerExport(row)).toMatchObject({ "Has job profile": "No", "Sign-up method": "Email", Missing: "role / trade, no resume", "Last updated": "" });
+    // The Profile filter's "No profile" finds them.
+    expect(filterRows(rows, { ...EMPTY_FILTERS, status: "No profile" }, SEEKER_FILTER).map(r => r.uid).sort()).toEqual(["c2", "js"]);
+    const sum = summarise({ users: u2, seekers: rows, employers, jobRows, applications });
+    expect(sum).toMatchObject({ seekers: 3, seekersWithProfile: 1 });
+  });
+
+  it("full details on the row: raw docs, profile extras, account, missing", () => {
+    const c1 = by(seekers, "uid", "c1");
+    expect(c1.raw).toEqual({ pub: profiles[0], priv: privates[0], user: users[0] });
+    expect(c1).toMatchObject({ signUpMethod: "Mobile number", accountEmail: "", showPay: false, missing: ["role / trade"] }); // no lane saved: same rule as the Profile pill
+    expect(by(seekers, "uid", "c1").profile).toBe("Incomplete");
+    const [r] = buildSeekers({
+      profiles: [{ id: "p", name: "Asha", lane: "professional", workTypePrefs: ["full_time", "nope"], availability: "immediate", languages: "Hindi, Marathi",
+        education: "diploma", history: [{ role: "Cashier", org: "Shop", years: "2" }], projects: "Billing", updatedAt: ts("2026-12-01T10:00:00") }],
+      privates: [{ id: "p", showPayToEmployers: true }], users: [{ id: "p", handle: "asha", role: "jobseeker" }], applications: [],
+    });
+    expect(r).toMatchObject({ lookingFor: ["Full-time"], availability: "Immediate", languages: "Hindi, Marathi", education: "Diploma",
+      history: ["Cashier · Shop · 2"], projects: "Billing", showPay: true, handle: "asha", missing: ["mobile", "role", "city", "no resume"] });
+    expect(ymd(r.updated)).toBe("2026-12-01");
+    expect(seekerExport(r)).toMatchObject({ "Looking for": "Full-time", Languages: "Hindi, Marathi", Education: "Diploma", Availability: "Immediate", "Last updated": "2026-12-01", Handle: "@asha" });
+  });
+
   it("survives a profile doc with missing or odd fields", () => {
     const rows = buildSeekers({ profiles: [{ id: "z", skills: "x", trades: null, experienceYears: {} }], privates: [{ id: "z", cv: "bad" }], users: [], applications: [] });
     expect(rows[0]).toMatchObject({ name: "(no name)", phone: "", email: "", skills: [], experienceYears: "", resume: null, created: null });
+  });
+});
+
+describe("candidate page: other details, WhatsApp, consent", () => {
+  it("other details: only fields not shown above, never internal ones", () => {
+    const raw = {
+      pub: { name: "Asha", city: "Pune", searchable: true, searchTokens: ["asha"], cityKey: "pune", expBand: "0_1", keywords: ["x"], id: "p", uid: "p",
+        shownPay: "₹20k", openToEmployersAt: ts("2026-12-02T10:00:00"), certificates: ["Forklift", "First aid"], empty: "", none: null },
+      priv: { phone: "9", cv: { path: "x" }, note: { from: "call", ok: true } },
+      user: { name: "A", email: "9111111111@phone.tinit.in", workEmail: "9111111111@phone.tinit.in", storeId: "s1", nameLower: "a", paid: true,
+        points: 0, level: "Bronze", createdAt: "2026-11-01T04:00:00.000Z", altEmail: "9111111111@phone.tinit.in" },
+    };
+    const groups = otherDetails(raw);
+    const flat = Object.fromEntries(groups.flatMap(g => g.rows.map(([k, v]) => [`${g.doc}.${k}`, v])));
+    expect(flat).toEqual({
+      "pub.Certificates": "Forklift, First aid",
+      "pub.Open to employers at": toDate(ts("2026-12-02T10:00:00")).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+      "pub.Shown pay": "₹20k",
+      "priv.Note": "From: call; Ok: Yes",
+      "user.Level": "Bronze",
+      "user.Paid": "Yes",
+      "user.Points": "0",
+    });
+    for (const k of ["searchable", "searchTokens", "cityKey", "expBand", "keywords", "id", "uid", "storeId", "nameLower", "searchKeywords"]) expect(isInternalField(k)).toBe(true);
+    for (const k of ["paid", "shownPay", "certificates", "valid"]) expect(isInternalField(k)).toBe(false);
+    expect(otherDetails({ pub: null, priv: null, user: null })).toEqual([]);
+    expect(fieldText([{ role: "Cashier", org: "Shop" }, "x"])).toBe("Cashier · Shop, x");
+  });
+
+  it("WhatsApp link: 10-digit mobile, +91 / 0 prefixes, message with the name", () => {
+    const link = whatsappLink("+91 98765 43210", "Asha");
+    expect(link.startsWith("https://wa.me/919876543210?text=")).toBe(true);
+    expect(decodeURIComponent(link.split("text=")[1])).toBe("Hi Asha, thanks for joining TIN Career Growth Portal. Please complete your job profile at tinit.in so employers can find you.");
+    expect(whatsappLink("09876543210", "(no name)")).toContain(encodeURIComponent("Hi there,"));
+    expect(whatsappLink("12345", "A")).toBe("");
+    expect(whatsappLink("", "A")).toBe("");
+  });
+
+  it("consent: the latest job-seeker record, with history", () => {
+    expect(seekerConsent([])).toBe(null);
+    const sc = seekerConsent([
+      { id: "a", role: "jobseeker", boxes: { dataShare: false }, createdAt: ts("2026-12-01T10:00:00") },
+      { id: "e", role: "employer", boxes: { terms: true }, createdAt: ts("2026-12-05T10:00:00") },
+      { id: "b", role: "jobseeker", boxes: { dataShare: true, terms: true }, termsVersion: "2026-12", source: "privacy_page", language: "hi", createdAt: ts("2026-12-03T10:00:00") },
+    ]);
+    expect(sc).toMatchObject({ dataShare: true, termsVersion: "2026-12", source: "Privacy page", language: "hi" });
+    expect(sc.history.map(h => [h.id, h.dataShare])).toEqual([["b", true], ["a", false]]);
   });
 });
 

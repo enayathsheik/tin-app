@@ -8,7 +8,7 @@ import { loadContacts, loadJobsAdmin, resumeLinks } from "../../../lib/jobsAdmin
 import {
   BUSINESS_FILTER, BUSINESS_STATES, EMPTY_FILTERS, JOB_FILTER, JOB_STATES, LANE_OPTIONS, PROFILE_OPTIONS, SEEKER_FILTER,
   applicantExport, applicantRow, buildActivity, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
-  businessExport, businessStateLabel, distinct, filterRows, jobExport, jobStateLabel, laneText, seekerExport, shortlistText, summarise, usedOf,
+  businessExport, businessStateLabel, distinct, filterRows, jobExport, jobStateLabel, laneText, seekerExport, shortlistText, summarise, usedOf, whatsappLink,
 } from "../../../utils/jobsAdmin.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
@@ -17,7 +17,7 @@ import { JobActions } from "./JobActions";
 import { JobApplicantsPage } from "./JobApplicantsPage";
 import { OverviewTab } from "./OverviewTab";
 import { ConsentsTab } from "./ConsentsTab";
-import { DataTable, Email, FilterBar, Phone, Pill, ResumeButton } from "./bits";
+import { DataTable, Email, FilterBar, Phone, Pill, ResumeButton, WhatsApp } from "./bits";
 import { dash, fmtDate, linkBtn } from "./format";
 
 const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"], ["consents", "Consents & unlocks"]];
@@ -147,13 +147,14 @@ function SeekersTab({ seekers, f, set, onOpen }) {
     <>
       <FilterBar f={f} set={set} searchHint="Search name, mobile, email, skill…" cities={distinct(seekers.map(r => r.city))}
         roles={distinct(seekers.flatMap(SEEKER_FILTER.roles))} roleLabel="All roles / trades" lanes={LANE_OPTIONS} statuses={PROFILE_OPTIONS} statusLabel="All profiles" dateLabel="Joined" count={rows.length} total={seekers.length} onExport={doExport} />
-      <DataTable rows={rows} rowKey={r => r.uid} empty="No job seekers found." minWidth={1400} columns={[
+      <DataTable rows={rows} rowKey={r => r.uid} empty="No job seekers found." minWidth={1560} columns={[
         ["Name", r => <button type="button" style={linkBtn} onClick={() => onOpen(r.uid)}>{r.name}</button>],
-        ["Mobile", r => <Phone value={r.phone} />],
+        ["Mobile", r => <><Phone value={r.phone} /><WhatsApp href={whatsappLink(r.phone, r.name)} /></>],
         ["Email", r => <Email value={r.email} />],
         ["City", r => dash(r.city)],
         ["Lane", r => dash(laneText(r.lane))],
         ["Profile", r => <Pill kind={r.profile}>{r.profile}</Pill>],
+        ["Missing", r => (r.missing.length ? <span style={{ fontSize: 12, color: "#b45309" }}>{r.missing.join(", ")}</span> : "—")],
         ["Role / skills", r => <>{dash(r.roleText)}{r.skills.length > 0 && <div style={{ fontSize: 11, color: "var(--t3)" }}>{r.skills.slice(0, 5).join(", ")}{r.skills.length > 5 ? "…" : ""}</div>}</>],
         ["Exp. (yrs)", r => dash(r.experienceYears)],
         ["Expected pay", r => <>{dash(r.expectedPay)}{r.payHidden && <div style={{ fontSize: 11, color: "var(--t3)" }}>hidden from employers</div>}</>],
