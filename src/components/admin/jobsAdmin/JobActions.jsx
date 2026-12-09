@@ -1,9 +1,11 @@
 // Super admin actions on one job: pause / resume / close (the Employer Desk's
-// own logic) and delete (admin only in firestore.rules).
+// own logic), delete (admin only in firestore.rules), and for TIN's own jobs
+// "Go live" (drafts) and "Assign to business" (unassigned).
 import { useState } from "react";
 import { loadApplicants } from "../../../lib/applications";
 import { setJobStatus } from "../../../lib/employerDesk";
-import { deleteJob } from "../../../lib/jobsAdmin";
+import { assignJob, deleteJob, publishDraft } from "../../../lib/jobsAdmin";
+import { BusinessPicker } from "./AdminPostJob";
 import { adminUid } from "../../../lib/superAdmin";
 import { closePlan, defaultNote } from "../../../utils/employerDesk.js";
 import { normaliseJob } from "../../../utils/jobModel.js";
@@ -13,10 +15,10 @@ import { Sheet } from "../../jobs/desk/Sheet";
 const btn = { padding: "4px 10px" };
 const danger = { ...btn, color: "#b91c1c", borderColor: "#fecaca" };
 
-export function JobActions({ job, onChanged }) {
+export function JobActions({ job, businesses = [], onChanged }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [sheet, setSheet] = useState(null); // { kind: "close" | "delete", apps }
+  const [sheet, setSheet] = useState(null); // { kind: "close" | "delete" | "assign", apps }
   const approved = job.raw.status === "approved";
 
   const run = async (fn) => {
@@ -35,6 +37,8 @@ export function JobActions({ job, onChanged }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {job.state === "draft" && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#15803d" }} disabled={busy} onClick={() => run(async () => { await publishDraft(job.id); onChanged(false); })}>{job.unassigned ? "Go live as TIN Careers" : "Go live"}</button>}
+        {job.unassigned && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#7c3aed" }} disabled={busy} onClick={() => open("assign")}>Assign to business</button>}
         {approved && job.state === "open" && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("paused")}>Pause</button>}
         {approved && job.state === "paused" && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Resume</button>}
         {approved && (job.state === "open" || job.state === "paused") && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#b45309" }} disabled={busy} onClick={() => open("close")}>Close</button>}
@@ -43,7 +47,52 @@ export function JobActions({ job, onChanged }) {
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 11, marginTop: 4 }}>⚠ {error}</div>}
       {sheet?.kind === "close" && <CloseVacancySheet job={normaliseJob(job.raw)} apps={sheet.apps} employerUid={adminUid()} onClose={() => setSheet(null)} onDone={() => done(false)} />}
       {sheet?.kind === "delete" && <DeleteSheet job={job} apps={sheet.apps} onClose={() => setSheet(null)} onDone={() => done(true)} />}
+      {sheet?.kind === "assign" && <AssignSheet job={job} apps={sheet.apps} businesses={businesses} onClose={() => setSheet(null)} onDone={() => done(false)} />}
     </div>
+  );
+}
+
+// Unassigned TIN job → a business. One all-or-nothing batch (lib/jobsAdmin.js
+// assignJob): on any error nothing has moved, and the error is shown.
+function AssignSheet({ job, apps, businesses, onClose, onDone }) {
+  const [target, setTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const confirm = async () => {
+    setBusy(true); setError("");
+    try { setResult(await assignJob(job.id, target, adminUid())); } catch (e) {
+      console.error("[jobs-admin] assign failed:", e);
+      setError("Not assigned — nothing was changed. " + (e.message || e));
+    }
+    setBusy(false);
+  };
+  const name = target?.businessLabel || target?.name || "this business";
+  return (
+    <Sheet title={`Assign “${job.title}”`} onClose={result ? onDone : onClose}>
+      {result ? (
+        <>
+          <div style={{ fontSize: 14, color: "var(--t1)", lineHeight: 1.5 }}>
+            ✅ Assigned to <b>{result.businessName || name}</b>, with {result.moved} application{result.moved === 1 ? "" : "s"}. It now shows in their Employer Desk, tagged “Posted by TIN Admin”{job.state === "draft" ? ", still as a draft (“Not live yet”) until you make it live" : ""}.
+          </div>
+          <button type="button" className="btn-sm" onClick={onDone} style={{ background: "var(--acc)", color: "#fff", minHeight: 44, marginTop: 14, width: "100%" }}>Done</button>
+        </>
+      ) : !target ? (
+        <BusinessPicker businesses={businesses} onPick={setTarget} />
+      ) : (
+        <>
+          <div style={{ fontSize: 14, color: "var(--t1)", lineHeight: 1.5 }}>
+            Move this job to <b>{name}</b>? It keeps the same job link{job.state === "draft" ? " and stays a draft" : " and stays live"}.
+            {" "}{apps.length} application{apps.length === 1 ? "" : "s"} move{apps.length === 1 ? "s" : ""} with it; candidates will see {name} as the employer.
+          </div>
+          {error && <div role="alert" style={{ fontSize: 13, color: "#b91c1c", background: "#fff0f0", border: "1px solid #fecaca", borderRadius: 8, padding: "8px 10px", marginTop: 10 }}>⚠ {error}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+            <button type="button" className="btn-sm" disabled={busy} onClick={confirm} style={{ background: "#7c3aed", color: "#fff", minHeight: 44, flex: 1 }}>{busy ? "Assigning…" : `Assign to ${name}`}</button>
+            <button type="button" className="btn-sm btn-out" disabled={busy} onClick={() => { setTarget(null); setError(""); }} style={{ minHeight: 44 }}>Change</button>
+          </div>
+        </>
+      )}
+    </Sheet>
   );
 }
 

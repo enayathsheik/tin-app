@@ -236,7 +236,10 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (
           request.auth != null
+          && resource != null
           && resource.data.get("postedByUid", "") == request.auth.uid
+          // Dec 2026: TIN's unassigned jobs are edited only by the super admin.
+          && resource.data.get("ownerType", "business") != "tin_admin"
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                "jobStatus", "updatedAt",
                "jobTitle", "description", "city", "state", "pincode", "businessName",
@@ -324,7 +327,18 @@ service cloud.firestore {
           && d.get("shortlistCount", 0) == 0
           && jobFieldsOk(d)
           && jobPayRangeOk(d)
-          && adminJobForBusinessOk(d);
+          && (adminJobForBusinessOk(d) || adminJobUnassignedOk(d));
+      }
+      // "Post job (no business yet)": TIN owns it (no postedByUid) until
+      // assigned. Live = public as TIN Careers; draft = status + jobStatus
+      // "draft", which the public read rule never shows (only "approved").
+      function adminJobUnassignedOk(d) {
+        return d.get("ownerType", "") == "tin_admin"
+          && d.keys().hasAll(["postedByUid"])
+          && d.get("postedByUid", "") == null
+          && d.get("storeId", null) == null
+          && ((d.get("status", "") == "approved" && d.get("jobStatus", "") == "live")
+              || (d.get("status", "") == "draft" && d.get("jobStatus", "") == "draft"));
       }
       // Owned by an existing business account and live at once; storeId and
       // the verified badge only as that account really has them.

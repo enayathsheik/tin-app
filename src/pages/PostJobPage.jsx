@@ -6,10 +6,10 @@ import {
   BENEFITS, FUNCS, INDUSTRIES, PAY_PERIODS, TRADES, TYPES, URGENCY, labelOf,
 } from "../data/jobsTaxonomy.js";
 import {
-  WIZARD_STEPS, draftFromJob, emptyDraft, isShortAssignment, validateStep,
+  TIN_CAREERS, WIZARD_STEPS, draftFromJob, emptyDraft, isShortAssignment, validateStep,
 } from "../utils/jobDraft.js";
 import { formatPay, normaliseJob } from "../utils/jobModel.js";
-import { createJob, createJobForBusiness, loadJobForEdit, loadLinkedStore, updateJob } from "../lib/jobsPost";
+import { createJob, createJobForBusiness, createUnassignedJob, loadJobForEdit, loadLinkedStore, updateJob } from "../lib/jobsPost";
 import { adminUid } from "../lib/superAdmin";
 import { loadMyPostingBlock } from "../lib/jobModeration";
 import { isTakenDown, takedownReason } from "../utils/jobModeration.js";
@@ -33,6 +33,11 @@ const LANE_OPTIONS = [
   { key: "professional", label: "Professional", desc: "Office, showroom, design, sales, management", color: LANE_COLOR.professional },
   { key: "skilled", label: "Skilled workforce", desc: "Site, installation, workshop, trades", color: LANE_COLOR.skilled },
 ];
+// Admin "Post job (no business yet)".
+const PUBLISH_OPTIONS = [
+  { key: "live", label: "Go live as TIN Careers", desc: "Public now; candidates can apply" },
+  { key: "draft", label: "Save as draft", desc: "Hidden from the public until you publish or assign it" },
+];
 const EVP_OPTIONS = [
   { key: "list", label: "Tick a list", desc: "Choose benefits and add details" },
   { key: "write", label: "Write it yourself", desc: "Describe your workplace in your own words" },
@@ -51,7 +56,12 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
   const navigate = useNavigate();
   const target = onBehalf?.target || null;
   const targetUid = target?.uid;
-  const key = user?.uid ? (target ? `${draftKey(user.uid, null)}:for:${target.uid}` : draftKey(user.uid, jobId)) : null;
+  // onBehalf.unassigned: "Post job (no business yet)" — TIN Careers, live or draft.
+  const unassigned = !!onBehalf?.unassigned;
+  const [publishAs, setPublishAs] = useState("draft");
+  const key = !user?.uid ? null
+    : unassigned ? `${draftKey(user.uid, null)}:unassigned`
+    : target ? `${draftKey(user.uid, null)}:for:${target.uid}` : draftKey(user.uid, jobId);
   const targetRef = useRef(target);
   useEffect(() => { targetRef.current = target; }, [target]);
   // Latest user object for the loader, without re-running it on every App
@@ -80,12 +90,14 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
     (async () => {
       const user = userRef.current;
       const owner = targetRef.current;
-      if (owner) {
-        // Admin posting for a business: their store and details, no posting-block check.
-        const linked = await loadLinkedStore(owner);
+      if (owner || unassigned) {
+        // Admin posting for a business (their store and details) or as TIN
+        // Careers; no posting-block check.
+        const linked = owner ? await loadLinkedStore(owner) : null;
         if (cancelled) return;
-        const base = emptyDraft(owner, linked);
+        const base = owner ? emptyDraft(owner, linked) : emptyDraft({ phone: user.phone || "" });
         if (linked) base.business = { ...base.business, name: linked.storeName || base.business.name };
+        if (unassigned) base.business = { ...base.business, name: TIN_CAREERS };
         const saved = readSaved(key);
         setStore(linked);
         setDraft(saved?.draft ? { ...base, ...saved.draft } : base);
@@ -117,7 +129,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
       setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [uid, linkedStoreId, jobId, isEdit, targetUid, key]);
+  }, [uid, linkedStoreId, jobId, isEdit, targetUid, key, unassigned]);
 
   // Autosave on every change.
   useEffect(() => {
@@ -149,10 +161,11 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
     }
     // Consent (Dec 2026): employer screen before posting — not when the admin
     // posts for a business (the business's own consent still gates contacts).
-    if (!target && !(await ensure("employer"))) return;
+    if (!onBehalf && !(await ensure("employer"))) return;
     setSaving(true);
     try {
-      const result = target ? { ...(await createJobForBusiness(adminUid(), target, draft, store)), changed: true }
+      const result = unassigned ? { ...(await createUnassignedJob(adminUid(), { ...draft, business: { ...draft.business, name: TIN_CAREERS } }, publishAs)), changed: true }
+        : target ? { ...(await createJobForBusiness(adminUid(), target, draft, store)), changed: true }
         : isEdit ? await updateJob(user, existing, draft, store) : { ...(await createJob(user, draft, store)), changed: true };
       clearSaved(key);
       setDone({ id: isEdit ? existing.id : result.id, status: result.status, changed: result.changed });
@@ -210,17 +223,22 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
   if (!ready) return shell(<div style={{ textAlign: "center", padding: 40, color: "var(--t3)" }}>Loading…</div>);
   if (loadError) return shell(<div style={{ ...card, padding: 24, textAlign: "center", color: "var(--t2)" }}>{loadError} <Link to="/jobs" style={{ color: "var(--acc)" }}>Back to Jobs</Link></div>);
 
-  if (done && target) {
+  if (done && onBehalf) {
+    const isDraft = done.status === "draft";
     return shell(
       <div style={{ ...card, padding: "32px 20px", textAlign: "center" }}>
         <div style={{ fontSize: 36, marginBottom: 8 }}>✅</div>
-        <h1 style={{ ...heading, fontSize: 24, margin: "0 0 6px" }}>Job posted for {draft?.business?.name || target.name || "the business"}</h1>
+        <h1 style={{ ...heading, fontSize: 24, margin: "0 0 6px" }}>
+          {unassigned ? (isDraft ? "Saved as a draft" : "Live as TIN Careers") : `Job posted for ${draft?.business?.name || target.name || "the business"}`}
+        </h1>
         <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 auto 16px", maxWidth: 460 }}>
-          It’s live now and shows in their Employer Desk with a “Posted by TIN Admin” tag. They can manage it like their own job.
+          {!unassigned ? "It’s live now and shows in their Employer Desk with a “Posted by TIN Admin” tag. They can manage it like their own job."
+            : isDraft ? "Nobody else can see it. In Jobs admin you can make it live or assign it to a business."
+            : "It’s public now with TIN Careers as the employer. Applications show in Jobs admin; you can assign it to a business later and they move with it."}
         </p>
         <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
           <button type="button" onClick={() => onBehalf.onDone?.(done.id)} style={btnPrimary}>Back to Jobs admin</button>
-          <a href={`/jobs/${done.id}`} target="_blank" rel="noreferrer" style={{ ...btnOutline, textDecoration: "none" }}>See the listing ↗</a>
+          {!isDraft && <a href={`/jobs/${done.id}`} target="_blank" rel="noreferrer" style={{ ...btnOutline, textDecoration: "none" }}>See the listing ↗</a>}
         </div>
       </div>
     );
@@ -283,8 +301,12 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
   let pane = null;
   if (step === 0) {
     pane = <>
-      <h2 style={{ ...heading, fontSize: 20, margin: "0 0 4px" }}>{target ? "The business" : "Your business"}</h2>
-      {store ? <>
+      <h2 style={{ ...heading, fontSize: 20, margin: "0 0 4px" }}>{onBehalf ? "The business" : "Your business"}</h2>
+      {unassigned ? (
+        <div style={{ background: "var(--s2)", border: "1px solid var(--b1)", borderRadius: "var(--r)", padding: 12, marginBottom: 12, fontSize: 13, color: "var(--t2)" }}>
+          No business yet. Candidates see <b>{TIN_CAREERS}</b> as the employer until you assign it to a business.
+        </div>
+      ) : store ? <>
         <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>{target ? "Taken from the business's TIN store profile." : "Taken from your TIN store profile. Edit it once there and every job uses it."}</p>
         <div style={{ background: "var(--s2)", border: "1px solid var(--b1)", borderRadius: "var(--r)", padding: 12, marginBottom: 12 }}>
           <div style={{ fontWeight: 700, fontSize: 15, color: "var(--t1)" }}>{store.storeName}</div>
@@ -486,7 +508,11 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
         <span>I confirm this is a direct hiring listing and I am not a recruitment/staffing agency. <span style={{ color: "#e85a2a" }}>*</span></span>
       </label>
       {errFor("notAgencyDeclaration") && <div role="alert" style={{ fontSize: 11, color: "#dc2626", marginBottom: 8 }}>⚠ {errFor("notAgencyDeclaration")}</div>}
-      {isTakenDown(existing) ? (
+      {unassigned ? (
+        <div style={{ marginTop: 10 }}>
+          <Choice options={PUBLISH_OPTIONS} value={publishAs} onChange={setPublishAs} />
+        </div>
+      ) : isTakenDown(existing) ? (
         <div style={{ fontSize: 12, color: "#b91c1c", background: "#fff0f0", border: "1px solid #fecaca", borderRadius: 8, padding: "8px 12px", marginTop: 8 }}>
           TIN took this job down{takedownReason(existing) ? `: ${takedownReason(existing)}` : ""}. Saving changes doesn’t put it back; please contact TIN.
         </div>
@@ -499,10 +525,11 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
   }
 
   return shell(<>
-    <h1 style={{ ...heading, fontSize: 26, margin: "0 0 2px" }}>{target ? `Post a job for ${target.name || "this business"}` : isEdit ? "Edit job" : "Post a job"}</h1>
+    <h1 style={{ ...heading, fontSize: 26, margin: "0 0 2px" }}>{unassigned ? "Post a job (no business yet)" : target ? `Post a job for ${target.name || "this business"}` : isEdit ? "Edit job" : "Post a job"}</h1>
     {target && <div style={{ fontSize: 12, color: "#7c3aed", fontWeight: 700, margin: "2px 0 6px" }}>TIN Admin · saved as this business’s job, tagged “Posted by TIN Admin”. No consent pop-up.</div>}
+    {unassigned && <div style={{ fontSize: 12, color: "#7c3aed", fontWeight: 700, margin: "2px 0 6px" }}>TIN Admin · shown as {TIN_CAREERS} until you assign it to a business.</div>}
     {/* L9: price from Admin → Pricing (free during launch). */}
-    {!isEdit && !target && <PriceTag kind="jobPost" style={{ margin: "2px 0 6px" }} />}
+    {!isEdit && !onBehalf && <PriceTag kind="jobPost" style={{ margin: "2px 0 6px" }} />}
     <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>From one helper for a day to a regional head. Five short steps.</p>
     <style>{`.pj-grid2{display:grid;grid-template-columns:1fr;gap:0 12px}@media (min-width:600px){.pj-grid2{grid-template-columns:1fr 1fr}}`}</style>
     <datalist id="pj-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>
@@ -516,7 +543,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
         <span style={{ display: "flex", gap: 8 }}>
           {step === 3 && <button type="button" onClick={() => { setMaxStep(m => Math.max(m, 4)); goTo(4); }} style={btnOutline}>Skip</button>}
           <button type="submit" disabled={saving} style={{ ...btnPrimary, padding: "9px 18px", fontSize: 13, opacity: saving ? 0.6 : 1 }}>
-            {saving ? "Saving…" : step < 4 ? "Continue →" : isEdit ? "Save changes" : "Publish job"}
+            {saving ? "Saving…" : step < 4 ? "Continue →" : isEdit ? "Save changes" : unassigned ? (publishAs === "draft" ? "Save as draft" : "Go live as TIN Careers") : "Publish job"}
           </button>
         </span>
       </div>

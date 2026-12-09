@@ -266,6 +266,47 @@ export function adminJobOwnerFields(target, adminUid) {
   };
 }
 
+// "Post job (no business yet)": TIN owns it until assigned (ownerType
+// "tin_admin", no postedByUid). "live" = public as TIN Careers; "draft" =
+// status + jobStatus "draft", hidden from the public (firestore.rules
+// adminJobUnassignedOk). TIN itself counts as a verified employer.
+export const TIN_CAREERS = "TIN Careers";
+export function unassignedJobFields(adminUid, mode) {
+  const draft = mode === "draft";
+  return {
+    businessName: TIN_CAREERS,
+    postedByUid: null,
+    postedByName: TIN_CAREERS,
+    postedByType: "verified_business",
+    ownerType: "tin_admin",
+    postedByAdmin: true,
+    postedByAdminUid: adminUid,
+    status: draft ? "draft" : "approved",
+    jobStatus: draft ? "draft" : "live",
+  };
+}
+
+// "Assign to business": what the job document gets. Same id, same state
+// (a draft stays a draft); the business becomes the normal owner and the
+// move is added to assignmentHistory. `at` = a Date / Timestamp (array
+// entries can't hold server timestamps). Applications get
+// applicationAssignUpdate in the same batch.
+export function assignmentUpdate(job, target, { businessName, storeId = null, adminUid, at }) {
+  const update = {
+    postedByUid: target.uid,
+    postedByName: s(target.name),
+    postedByType: target.verificationStatus === "verified" ? "verified_business" : "individual",
+    ownerType: "business",
+    businessName: s(businessName) || s(target.name),
+    assignmentHistory: [...(Array.isArray(job?.assignmentHistory) ? job.assignmentHistory : []),
+      { from: job?.postedByUid || null, to: target.uid, byUid: adminUid, at }],
+  };
+  if (storeId) update.storeId = storeId;
+  return update;
+}
+// The only business reference an application stores (shown to the candidate).
+export const applicationAssignUpdate = (businessName) => ({ "jobSnapshot.businessName": s(businessName) });
+
 // Business details remembered on the account for next time (users/{uid}.jobBusiness).
 export const rememberedBusiness = (d) => ({
   name: s(d.business?.name),

@@ -266,3 +266,30 @@ describe("admin posting for a business (Dec 2026)", () => {
     expect(adminJobOwnerFields({ uid: "b2" }, "adm")).toMatchObject({ postedByName: "", postedByType: "individual" });
   });
 });
+
+describe("unassigned TIN Careers jobs + assign (Dec 2026)", () => {
+  it("live = public as TIN Careers; draft = hidden (status + jobStatus draft)", async () => {
+    const { unassignedJobFields } = await import("../../src/utils/jobDraft.js");
+    expect(unassignedJobFields("adm", "live")).toEqual({
+      businessName: "TIN Careers", postedByUid: null, postedByName: "TIN Careers", postedByType: "verified_business",
+      ownerType: "tin_admin", postedByAdmin: true, postedByAdminUid: "adm", status: "approved", jobStatus: "live",
+    });
+    expect(unassignedJobFields("adm", "draft")).toMatchObject({ status: "draft", jobStatus: "draft", postedByUid: null });
+  });
+  it("assigning: business becomes owner, history grows, same state; applications get the new name", async () => {
+    const { assignmentUpdate, applicationAssignUpdate } = await import("../../src/utils/jobDraft.js");
+    const at = new Date("2026-12-09T10:00:00");
+    const job = { postedByUid: null, status: "draft", jobStatus: "draft" };
+    const u = assignmentUpdate(job, { uid: "b1", name: "Owner", verificationStatus: "verified" }, { businessName: " HOM Store ", storeId: "s1", adminUid: "adm", at });
+    expect(u).toEqual({
+      postedByUid: "b1", postedByName: "Owner", postedByType: "verified_business", ownerType: "business", businessName: "HOM Store", storeId: "s1",
+      assignmentHistory: [{ from: null, to: "b1", byUid: "adm", at }],
+    });
+    expect(u).not.toHaveProperty("status");
+    const again = assignmentUpdate({ postedByUid: "b1", assignmentHistory: u.assignmentHistory }, { uid: "b2" }, { businessName: "", adminUid: "adm", at });
+    expect(again.assignmentHistory.map(e => [e.from, e.to])).toEqual([[null, "b1"], ["b1", "b2"]]);
+    expect(again).not.toHaveProperty("storeId");
+    expect(again.postedByType).toBe("individual");
+    expect(applicationAssignUpdate(" X ")).toEqual({ "jobSnapshot.businessName": "X" });
+  });
+});

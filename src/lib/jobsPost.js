@@ -14,7 +14,7 @@ import { markJobRole } from "./jobRoles";
 import { addEntitlement, loadPricing } from "./pricing";
 import { feeInForce } from "../utils/pricing.js";
 import { normaliseJob } from "../utils/jobModel.js";
-import { adminJobOwnerFields, buildJobFields, changedContentKeys, rememberedBusiness } from "../utils/jobDraft.js";
+import { adminJobOwnerFields, buildJobFields, changedContentKeys, rememberedBusiness, unassignedJobFields } from "../utils/jobDraft.js";
 
 export const isVerifiedAccount = (user) => user?.verificationStatus === "verified";
 
@@ -93,6 +93,22 @@ export async function createJobForBusiness(adminUid, target, draft, store) {
   addEntitlement(batch, "job_post", target.uid, ref.id, feeInForce(pricing, "jobPostFee"));
   await batch.commit();
   return { id: ref.id, status };
+}
+
+// Super admin posts with no business yet: mode "live" (public as TIN
+// Careers) or "draft" (hidden). No entitlement until it's assigned (it has
+// no owner account). Returns { id, status }.
+export async function createUnassignedJob(adminUid, draft, mode) {
+  const ref = doc(collection(db, "jobListings"));
+  const owner = unassignedJobFields(adminUid, mode);
+  await setDoc(ref, {
+    ...buildJobFields(draft, { storeId: null }),
+    ...owner,
+    postedByAdminAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: ref.id, status: owner.status };
 }
 
 // A business account for "Post job for a business": users/{uid} + uid.
