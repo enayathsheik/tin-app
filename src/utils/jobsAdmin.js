@@ -67,7 +67,8 @@ export const legacyContact = (a) => (a && (a.applicantPhone || a.applicantEmail 
 
 // ── Jobs ─────────────────────────────────────────────────────
 export const JOB_STATES = [
-  { key: "open", label: "Open" },
+  { key: "open", label: "Live" },
+  { key: "draft", label: "Draft" },
   { key: "paused", label: "Paused" },
   { key: "filled", label: "Filled" },
   { key: "closed", label: "Closed" },
@@ -79,6 +80,8 @@ export const jobStateLabel = (k) => JOB_STATES.find(x => x.key === k)?.label || 
 // job from before beta that nobody approved is waiting, never "open".
 export function jobState(job) {
   if (isTakenDown(job)) return "rejected";
+  // Admin jobs saved as a draft (status + jobStatus "draft"): hidden from the public.
+  if (job?.status === "draft") return "draft";
   const tab = vacancyTab(job);
   if (tab !== "live") return tab;
   return job?.status === "approved" ? "open" : "pending";
@@ -91,10 +94,13 @@ export function buildJobs({ jobs, applications, users, limit }) {
     const n = normaliseJob(j);
     const mine = apps[j.id] || [];
     const poster = userBy[j.postedByUid];
+    const unassigned = isUnassignedJob(j);
     return {
       id: j.id, raw: j,
       title: n.title || "(untitled job)",
-      employer: n.businessName || n.postedByName || s(poster?.name),
+      employer: unassigned ? UNASSIGNED_LABEL : n.businessName || n.postedByName || s(poster?.name),
+      unassigned,
+      postedBy: j.postedByAdmin === true ? "tin_admin" : "business",
       employerUid: s(j.postedByUid),
       employerPhone: n.contactPhone || accountPhone(poster),
       employerEmail: accountEmail(poster),
@@ -112,6 +118,10 @@ export function buildJobs({ jobs, applications, users, limit }) {
     };
   }).sort(newestFirst);
 }
+// A job TIN posted with no business yet (ownerType "tin_admin", no owner).
+export const isUnassignedJob = (j) => j?.ownerType === "tin_admin" && !j?.postedByUid;
+export const UNASSIGNED_LABEL = "Unassigned – TIN Careers";
+export const POSTED_BY_OPTIONS = [["business", "Posted by the business"], ["tin_admin", "Posted by TIN admin"]];
 export const shortlistText = (j) => usedOf(j.slots, j.limit);
 // "3/10", or just "3" while there's no limit (beta mode).
 export const usedOf = (used, limit) => (hasLimit(limit) ? `${used}/${limit}` : String(used));
@@ -493,7 +503,7 @@ export function summarise({ users, seekers, employers, businesses = [], jobRows,
 }
 
 // ── Search + filters ─────────────────────────────────────────
-export const EMPTY_FILTERS = { q: "", city: "", role: "", lane: "", status: "", from: "", to: "" };
+export const EMPTY_FILTERS = { q: "", city: "", role: "", lane: "", status: "", business: "", postedBy: "", from: "", to: "" };
 const norm = (v) => s(v).toLowerCase();
 
 // Distinct values, ignoring case ("Pune" / "pune "), sorted; first spelling kept.
@@ -513,9 +523,11 @@ export function matchesSearch(text, q) {
 }
 
 // `text(row)` = searchable text, `roles(row)` = values the role filter matches.
-export function filterRows(rows, f, { text, roles, status, lane, date = (r) => r.created }) {
+export function filterRows(rows, f, { text, roles, status, lane, business, postedBy, date = (r) => r.created }) {
   return rows.filter(r => {
     if (f.q && !matchesSearch(text(r), f.q)) return false;
+    if (f.business && business && norm(business(r)) !== norm(f.business)) return false;
+    if (f.postedBy && postedBy && postedBy(r) !== f.postedBy) return false;
     if (f.city && norm(r.city) !== norm(f.city)) return false;
     if (f.role && !roles(r).some(x => norm(x) === norm(f.role))) return false;
     if (f.status && status && status(r) !== f.status) return false;
@@ -544,6 +556,8 @@ export const JOB_FILTER = {
   text: (r) => [r.title, r.employer, r.city, ...r.roles, r.employerPhone, r.employerEmail].join(" "),
   roles: (r) => r.roles,
   status: (r) => r.state,
+  business: (r) => r.employer,
+  postedBy: (r) => r.postedBy,
 };
 
 // ── Applicants of one job ────────────────────────────────────
@@ -595,7 +609,8 @@ export const activityExport = (r) => ({
 });
 export const jobExport = (r) => ({
   Title: r.title, Employer: r.employer, "Employer mobile": r.employerPhone, "Employer email": r.employerEmail,
-  City: r.city, Role: r.roles.join(", "), Pay: r.payText, Status: jobStateLabel(r.state), Posted: ymd(r.created),
+  City: r.city, Role: r.roles.join(", "), Pay: r.payText, Status: jobStateLabel(r.state),
+  "Posted by": r.postedBy === "tin_admin" ? "TIN admin" : "Business", Posted: ymd(r.created),
   Applicants: r.applicants, "Shortlists used": shortlistText(r),
 });
 export const applicantExport = (job, a, link = "") => ({

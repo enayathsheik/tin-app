@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { isSuperAdmin } from "../../../lib/superAdmin";
 import { loadContacts, loadJobsAdmin, resumeLinks } from "../../../lib/jobsAdmin";
 import {
-  BUSINESS_FILTER, BUSINESS_STATES, EMPTY_FILTERS, JOB_FILTER, JOB_STATES, LANE_OPTIONS, PROFILE_OPTIONS, SEEKER_FILTER,
+  BUSINESS_FILTER, BUSINESS_STATES, EMPTY_FILTERS, JOB_FILTER, JOB_STATES, LANE_OPTIONS, POSTED_BY_OPTIONS, PROFILE_OPTIONS, SEEKER_FILTER,
   applicantExport, applicantRow, buildActivity, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
   businessExport, businessStateLabel, distinct, filterRows, jobExport, jobStateLabel, laneText, seekerExport, shortlistText, summarise, usedOf, whatsappLink,
 } from "../../../utils/jobsAdmin.js";
@@ -93,7 +93,7 @@ function Dashboard() {
   const cards = [
     [sum.seekers, "Job seekers", `${sum.seekersWithProfile} with a job profile`],
     [sum.businesses, "Businesses", [`${bs.approved} approved`, `${bs.pending} pending approval`, `${bs.none} not verified`, ...(bs.rejected ? [`${bs.rejected} rejected`] : [])].join(" · ")],
-    [sum.jobs, "Jobs posted", [`${st.open} open`, `${st.paused} paused`, `${st.closed} closed`, `${st.filled} filled`,
+    [sum.jobs, "Jobs posted", [`${st.open} live`, ...(st.draft ? [`${st.draft} draft`] : []), `${st.paused} paused`, `${st.closed} closed`, `${st.filled} filled`,
       ...(st.pending ? [`${st.pending} in review`] : []), ...(st.rejected ? [`${st.rejected} rejected`] : [])].join(" · ")],
     [sum.applications, "Applications", ""],
     [sum.shortlists, "Shortlists", ""],
@@ -206,10 +206,11 @@ function JobsTab({ jobs, f, set, onOpen, appsByJob, seekersById, onChanged }) {
   return (
     <>
       <FilterBar f={f} set={set} searchHint="Search title, employer, city…" cities={distinct(jobs.map(r => r.city))}
-        roles={distinct(jobs.flatMap(JOB_FILTER.roles))} roleLabel="All roles / trades" statuses={JOB_STATES.map(x => [x.key, x.label])} dateLabel="Posted" count={rows.length} total={jobs.length} onExport={doExport} />
-      <DataTable rows={rows} rowKey={r => r.id} empty="No jobs found." minWidth={1080} columns={[
+        businesses={distinct(jobs.map(JOB_FILTER.business))} postedBy={POSTED_BY_OPTIONS}
+        roles={distinct(jobs.flatMap(JOB_FILTER.roles))} roleLabel="All categories / trades" statuses={JOB_STATES.map(x => [x.key, x.label])} dateLabel="Posted" count={rows.length} total={jobs.length} onExport={doExport} />
+      <DataTable rows={rows} rowKey={r => r.id} empty="No jobs found." minWidth={1160} columns={[
         ["Title", r => <button type="button" style={linkBtn} onClick={() => onOpen(r.id)}>{r.title}</button>],
-        ["Business", r => dash(r.employer)],
+        ["Business", r => <>{r.unassigned ? <i>{r.employer}</i> : dash(r.employer)}{r.postedBy === "tin_admin" && <div style={{ fontSize: 11, color: "var(--t3)" }}>posted by TIN admin</div>}</>],
         ["City", r => dash(r.city)],
         ["Role", r => dash(r.roles.join(", "))],
         ["Status", r => <Pill kind={r.state}>{jobStateLabel(r.state)}</Pill>],

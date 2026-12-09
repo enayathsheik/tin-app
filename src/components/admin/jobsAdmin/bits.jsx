@@ -16,7 +16,7 @@ const STATE_STYLE = {
   open: ["#15803d", "#f0fdf4"], paused: ["#b45309", "#fffbeb"], pending: ["#b45309", "#fffbeb"],
   filled: ["#1d4ed8", "#eff6ff"], closed: ["#6b7280", "#f3f4f6"], rejected: ["#b91c1c", "#fef2f2"],
   Verified: ["#15803d", "#f0fdf4"], "Store verified": ["#15803d", "#f0fdf4"], "Not verified": ["#6b7280", "#f3f4f6"],
-  approved: ["#15803d", "#f0fdf4"], none: ["#6b7280", "#f3f4f6"],
+  approved: ["#15803d", "#f0fdf4"], none: ["#6b7280", "#f3f4f6"], draft: ["#7c3aed", "#f5f3ff"],
   Complete: ["#15803d", "#f0fdf4"], Incomplete: ["#b45309", "#fffbeb"], "No profile": ["#6b7280", "#f3f4f6"],
   "Sign-up": ["#1d4ed8", "#eff6ff"], "Job post": ["#c2410c", "#fff3ef"], Application: ["#15803d", "#f0fdf4"], "Search shortlist": ["#7c3aed", "#f5f3ff"],
 };
@@ -56,7 +56,7 @@ export function ResumeButton({ resume, label = "View / Download" }) {
 const field = { width: "auto", minWidth: 0, padding: "8px 10px", fontSize: 13 };
 
 // Search box + city / role / status / date range, with Export on the right.
-export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, statusLabel = "All statuses", searchHint, count, total, onExport, dateLabel }) {
+export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, statusLabel = "All statuses", businesses, postedBy, searchHint, count, total, onExport, dateLabel }) {
   const [exp, setExp] = useState({ busy: false, error: "" });
   const up = (k) => (e) => set({ ...f, [k]: e.target.value });
   const active = Object.values(f).some(Boolean);
@@ -71,6 +71,18 @@ export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, s
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <input className="fi" type="search" aria-label="Search" placeholder={searchHint} value={f.q} onChange={up("q")} style={{ ...field, flex: "1 1 220px", maxWidth: 360 }} />
+        {businesses && (
+          <select className="fi" aria-label="Business" value={f.business || ""} onChange={up("business")} style={{ ...field, maxWidth: 240 }}>
+            <option value="">All businesses</option>
+            {businesses.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
+        )}
+        {postedBy && (
+          <select className="fi" aria-label="Posted by" value={f.postedBy || ""} onChange={up("postedBy")} style={field}>
+            <option value="">Posted by anyone</option>
+            {postedBy.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        )}
         <select className="fi" aria-label="City" value={f.city} onChange={up("city")} style={field}>
           <option value="">All cities</option>
           {cities.map(c => <option key={c} value={c}>{c}</option>)}

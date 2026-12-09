@@ -4,7 +4,7 @@ import {
   BUSINESS_FILTER, EMPTY_FILTERS, JOB_FILTER, SEEKER_FILTER,
   activityExport, applicantRow, approvalExport, buildActivity, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
   businessExport, contactsNeeded, distinct, filterRows, isBusinessStore, jobExport, jobState, matchesSearch, realEmail, resumeSource, seekerExport, summarise, toDate, ymd,
-  fieldText, isInternalField, otherDetails, seekerConsent, whatsappLink,
+  fieldText, isInternalField, otherDetails, seekerConsent, whatsappLink, UNASSIGNED_LABEL, isUnassignedJob,
 } from "../../src/utils/jobsAdmin.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso), seconds: new Date(iso).getTime() / 1000 });
@@ -165,6 +165,19 @@ describe("jobs", () => {
   it("applicants, slots used and everyone shortlisted", () => {
     expect(by(jobRows, "id", "j1")).toMatchObject({ applicants: 2, slots: 1, limit: 10, shortlisted: 2, full: false });
   });
+  it("admin drafts, unassigned TIN Careers jobs and who posted", () => {
+    expect(jobState({ status: "draft", jobStatus: "draft" })).toBe("draft");
+    expect(jobState({ status: "taken_down", jobStatus: "draft" })).toBe("rejected");
+    const rows = buildJobs({ users, applications: [], limit: 10, jobs: [
+      { id: "u1", jobTitle: "Helper", businessName: "TIN Careers", postedByUid: null, ownerType: "tin_admin", postedByAdmin: true, status: "draft", jobStatus: "draft" },
+      { id: "b1", jobTitle: "Sales", businessName: "One Co", postedByUid: "e1", postedByAdmin: true, status: "approved", jobStatus: "live" },
+    ] });
+    expect(by(rows, "id", "u1")).toMatchObject({ employer: UNASSIGNED_LABEL, unassigned: true, postedBy: "tin_admin", state: "draft" });
+    expect(by(rows, "id", "b1")).toMatchObject({ employer: "One Co", unassigned: false, postedBy: "tin_admin", state: "open" });
+    expect(by(jobRows, "id", "j1")).toMatchObject({ unassigned: false, postedBy: "business" });
+    expect(isUnassignedJob({ ownerType: "tin_admin", postedByUid: "e1" })).toBe(false); // assigned since
+    expect(jobExport(by(rows, "id", "b1"))["Posted by"]).toBe("TIN admin");
+  });
 });
 
 describe("summary", () => {
@@ -206,6 +219,12 @@ describe("search and filters", () => {
     expect(run(jobRows, { from: "2026-11-21", to: "2026-11-21" }, JOB_FILTER).map(r => r.id)).toEqual(["j2"]);
     expect(run(jobRows, { from: "2026-01-01" }, JOB_FILTER).map(r => r.id)).toEqual(["j2", "j1"]); // no date → left out
   });
+  it("business (any case) and posted-by", () => {
+    expect(run(jobRows, { business: "one co" }, JOB_FILTER).map(r => r.id)).toEqual(["j1"]);
+    expect(run(jobRows, { postedBy: "business" }, JOB_FILTER)).toHaveLength(3);
+    expect(run(jobRows, { postedBy: "tin_admin" }, JOB_FILTER)).toHaveLength(0);
+    expect(run(seekers, { business: "x", postedBy: "tin_admin" }, SEEKER_FILTER)).toHaveLength(2); // not a seeker filter
+  });
   it("distinct ignores case and blanks", () => {
     expect(distinct(["Pune", "pune ", "", null, "Agra"])).toEqual(["Agra", "Pune"]);
   });
@@ -215,7 +234,7 @@ describe("export + helpers", () => {
   it("exports carry phone, email and resume link", () => {
     expect(seekerExport(by(seekers, "uid", "c1"), "https://r")).toMatchObject({ Mobile: "9769031000", Email: "p@x.com", "Resume link": "https://r", "Expected pay": "₹950", "Profile created": "2026-11-22" });
     expect(businessExport({ ...by(employers, "uid", "e1"), state: "approved" })).toMatchObject({ Mobile: "9222222222", Email: "e1@x.com", Status: "Approved" });
-    expect(jobExport(by(jobRows, "id", "j1"))).toMatchObject({ "Employer mobile": "9222222222", "Employer email": "e1@x.com", "Shortlists used": "1/10", Status: "Open" });
+    expect(jobExport(by(jobRows, "id", "j1"))).toMatchObject({ "Employer mobile": "9222222222", "Employer email": "e1@x.com", "Shortlists used": "1/10", Status: "Live", "Posted by": "Business" });
   });
   it("an applicant row uses that application's contact first, then the profile", () => {
     const c1 = by(seekers, "uid", "c1");
