@@ -256,3 +256,13 @@ describe("SEO + filters pick up the new data through normaliseJob", () => {
     expect(jobMatchesFilters(old, {})).toBe(true);
   });
 });
+
+describe("admin posting for a business (Dec 2026)", () => {
+  it("the business owns it; the admin fields say who really posted", async () => {
+    const { adminJobOwnerFields } = await import("../../src/utils/jobDraft.js");
+    expect(adminJobOwnerFields({ uid: "b1", name: " Owner ", verificationStatus: "verified" }, "adm")).toEqual({
+      postedByUid: "b1", postedByName: "Owner", postedByType: "verified_business", ownerType: "business", postedByAdmin: true, postedByAdminUid: "adm",
+    });
+    expect(adminJobOwnerFields({ uid: "b2" }, "adm")).toMatchObject({ postedByName: "", postedByType: "individual" });
+  });
+});

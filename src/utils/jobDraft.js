@@ -250,6 +250,22 @@ export function changedContentKeys(before = {}, after = {}) {
   return Object.keys(after).filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
 }
 
+// Admin posting (Dec 2026, Admin → TIN Jobs Admin → "Post job for a business"):
+// the business account is the normal owner (postedByUid), so the job shows in
+// their Employer Desk like their own; who really posted it is kept in the
+// postedByAdmin* fields (postedByAdminAt is added as server time by the
+// writer). firestore.rules adminJobCreateOk() checks the same shape.
+export function adminJobOwnerFields(target, adminUid) {
+  return {
+    postedByUid: target.uid,
+    postedByName: s(target.name),
+    postedByType: target.verificationStatus === "verified" ? "verified_business" : "individual",
+    ownerType: "business",
+    postedByAdmin: true,
+    postedByAdminUid: adminUid,
+  };
+}
+
 // Business details remembered on the account for next time (users/{uid}.jobBusiness).
 export const rememberedBusiness = (d) => ({
   name: s(d.business?.name),

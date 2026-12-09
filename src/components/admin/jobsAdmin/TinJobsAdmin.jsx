@@ -12,6 +12,7 @@ import {
 } from "../../../utils/jobsAdmin.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
+import { AdminPostJob } from "./AdminPostJob";
 import { CandidatePage } from "./CandidatePage";
 import { JobActions } from "./JobActions";
 import { JobApplicantsPage } from "./JobApplicantsPage";
@@ -22,11 +23,11 @@ import { dash, fmtDate, linkBtn } from "./format";
 
 const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"], ["consents", "Consents & unlocks"]];
 
-export function TinJobsAdmin() {
-  return isSuperAdmin() ? <Dashboard /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
+export function TinJobsAdmin({ user }) {
+  return isSuperAdmin() ? <Dashboard user={user} /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
 }
 
-function Dashboard() {
+function Dashboard({ user }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState({ key: -1, data: null, error: "" });
   const [tab, setTab] = useState("overview");
@@ -65,6 +66,7 @@ function Dashboard() {
 
   const push = (kind) => (id) => setStack(st => [...st, { kind, id }]);
   const openCandidate = push("candidate"), openJob = push("job");
+  const openPost = () => setStack(st => [...st, { kind: "post" }]);
   const setF = (t) => (f) => setFilters(all => ({ ...all, [t]: f }));
 
   if (!view) {
@@ -82,6 +84,7 @@ function Dashboard() {
     return (
       <div>
         <button type="button" className="btn-sm btn-out" style={{ marginBottom: 14 }} onClick={() => setStack(st => st.slice(0, -1))}>← Back</button>
+        {top.kind === "post" && <AdminPostJob user={user} businesses={businesses} onDone={() => { setStack(st => st.slice(0, -1)); setTab("jobs"); reload(); }} />}
         {top.kind === "candidate" && seekersById[top.id] && <CandidatePage key={top.id} seeker={seekersById[top.id]} jobsById={jobsById} onOpenJob={openJob} />}
         {top.kind === "job" && jobsById[top.id] && <JobApplicantsPage key={top.id} job={jobsById[top.id]} applications={appsByJob[top.id] || NONE} seekersById={seekersById} onOpenCandidate={openCandidate}
           actions={<JobActions job={jobsById[top.id]} onChanged={(deleted) => { if (deleted) setStack(st => st.filter(x => !(x.kind === "job" && x.id === top.id))); reload(); }} />} />}
@@ -131,7 +134,7 @@ function Dashboard() {
       {tab === "seekers" && <SeekersTab seekers={seekers} f={filters.seekers} set={setF("seekers")} onOpen={openCandidate} />}
       {tab === "businesses" && <BusinessesTab businesses={businesses} f={filters.businesses} set={setF("businesses")} />}
       {tab === "consents" && <ConsentsTab users={load.data?.users} />}
-      {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
+      {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} onPost={openPost} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
     </div>
   );
 }
@@ -190,7 +193,7 @@ function BusinessesTab({ businesses, f, set }) {
   );
 }
 
-function JobsTab({ jobs, f, set, onOpen, appsByJob, seekersById, onChanged }) {
+function JobsTab({ jobs, f, set, onOpen, onPost, appsByJob, seekersById, onChanged }) {
   const rows = filterRows(jobs, f, JOB_FILTER);
   // Two sheets: the jobs, and every applicant of those jobs with contact + resume link.
   const doExport = async () => {
@@ -205,6 +208,9 @@ function JobsTab({ jobs, f, set, onOpen, appsByJob, seekersById, onChanged }) {
   };
   return (
     <>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+        <button type="button" className="btn-sm" style={{ background: "var(--acc)", color: "#fff" }} onClick={onPost}>+ Post job for a business</button>
+      </div>
       <FilterBar f={f} set={set} searchHint="Search title, employer, city…" cities={distinct(jobs.map(r => r.city))}
         businesses={distinct(jobs.map(JOB_FILTER.business))} postedBy={POSTED_BY_OPTIONS}
         roles={distinct(jobs.flatMap(JOB_FILTER.roles))} roleLabel="All categories / trades" statuses={JOB_STATES.map(x => [x.key, x.label])} dateLabel="Posted" count={rows.length} total={jobs.length} onExport={doExport} />

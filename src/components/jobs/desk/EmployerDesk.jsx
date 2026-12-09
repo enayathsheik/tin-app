@@ -209,6 +209,7 @@ export function EmployerDesk({ user }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ ...heading, fontSize: 24, margin: 0 }}>{nj.title}</h1>
+            {selected.postedByAdmin === true && <AdminTag />}
             <div style={{ fontSize: 13, color: "var(--t3)" }}>{[nj.city, (selected.status === "approved" || vacancyTab(selected) !== "live") && STATUS_LABEL[vacancyTab(selected)]].filter(Boolean).join(" · ")}</div>
           </div>
           <ReviewBadge job={selected} />
@@ -321,7 +322,7 @@ export function EmployerDesk({ user }) {
                   <div key={j.id} style={{ ...card, padding: 14 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                       <button type="button" onClick={() => select(j.id)} style={{ textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, fontSize: 15, color: "var(--t1)" }}>{nj.title}</div>
+                        <div style={{ fontWeight: 700, fontSize: 15, color: "var(--t1)" }}>{nj.title}{j.postedByAdmin === true && <AdminTag />}</div>
                         <div style={{ fontSize: 12, color: "var(--t3)" }}>{[nj.city, nj.headcount > 1 ? `${nj.headcount} people` : "", nj.workTypeLabels[0] || nj.legacyJobType].filter(Boolean).join(" · ")}</div>
                       </button>
                       <ReviewBadge job={j} />
@@ -348,4 +349,9 @@ export function EmployerDesk({ user }) {
       {closeSheet}
     </div>
   );
+}
+
+// Dec 2026: TIN posted this job for the business (postedByAdmin); they manage it as usual.
+function AdminTag() {
+  return <span style={{ display: "inline-block", marginLeft: 6, verticalAlign: "middle", padding: "1px 7px", borderRadius: 8, background: "#f5f3ff", color: "#7c3aed", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Posted by TIN Admin</span>;
 }

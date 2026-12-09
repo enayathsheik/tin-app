@@ -114,7 +114,7 @@ export function AdminDashboard({ stores, contributors, user }) {
           </div>
         </>}
 
-        {show("tinjobs") && <TinJobsAdmin />}
+        {show("tinjobs") && <TinJobsAdmin user={user} />}
 
         {show("validation") && <>
           <div className="admin-hd"><div className="admin-title">Market Champion Validation</div><div className="admin-sub">Review and approve Market Champion applications</div></div>

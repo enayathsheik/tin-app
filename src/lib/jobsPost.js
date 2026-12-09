@@ -14,7 +14,7 @@ import { markJobRole } from "./jobRoles";
 import { addEntitlement, loadPricing } from "./pricing";
 import { feeInForce } from "../utils/pricing.js";
 import { normaliseJob } from "../utils/jobModel.js";
-import { buildJobFields, changedContentKeys, rememberedBusiness } from "../utils/jobDraft.js";
+import { adminJobOwnerFields, buildJobFields, changedContentKeys, rememberedBusiness } from "../utils/jobDraft.js";
 
 export const isVerifiedAccount = (user) => user?.verificationStatus === "verified";
 
@@ -69,6 +69,36 @@ export async function createJob(user, draft, store) {
   await rememberBusiness(user.uid, draft);
   markJobRole(user.uid, "employer"); // L3 floating buttons
   return { id: ref.id, status };
+}
+
+// Super admin posts for a business account (`target` = users/{uid} data +
+// uid). Same fields as the business's own post, plus postedByAdmin*; the
+// free-post entitlement is the business's. No consent screen, no "remember
+// business" write on anyone's account. Returns { id, status }.
+export async function createJobForBusiness(adminUid, target, draft, store) {
+  const status = "approved";
+  const fields = buildJobFields(draft, { storeId: store?.id || null });
+  const ref = doc(collection(db, "jobListings"));
+  const pricing = await loadPricing();
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    ...fields,
+    ...adminJobOwnerFields(target, adminUid),
+    status,
+    jobStatus: "live",
+    postedByAdminAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  addEntitlement(batch, "job_post", target.uid, ref.id, feeInForce(pricing, "jobPostFee"));
+  await batch.commit();
+  return { id: ref.id, status };
+}
+
+// A business account for "Post job for a business": users/{uid} + uid.
+export async function loadBusinessAccount(uid) {
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() ? { ...snap.data(), uid } : null;
 }
 
 // Returns { status, changed } — changed=false means nothing to save.

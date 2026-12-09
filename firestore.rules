@@ -215,12 +215,19 @@ service cloud.firestore {
         && request.resource.data.get("createdAt", null) == request.time // newest-first lists can't be gamed
         && (request.resource.data.get("postedByType", "individual") == "individual"
             || (request.resource.data.get("postedByType", "") == "verified_business" && jobPosterIsVerified()))
-        && !request.resource.data.keys().hasAny(["takedown"])
+        // Dec 2026: only TIN may mark a job as posted by TIN Admin / unassigned.
+        && !request.resource.data.keys().hasAny(["takedown", "postedByAdmin", "postedByAdminUid", "postedByAdminAt", "ownerType", "assignmentHistory"])
         && !postingBlocked()
         && jobFieldsOk(request.resource.data)
         && jobPayRangeOk(request.resource.data)
         && request.resource.data.get("shortlistCount", 0) == 0 // L10
         && jobStoreIdOk(request.resource.data);
+      // Dec 2026 (Admin → TIN Jobs Admin → "Post job for a business"): the
+      // super admin posts with the business account as the normal owner
+      // (postedByUid), so it shows in their Employer Desk like their own;
+      // postedByAdmin* record who really posted it (src/utils/jobDraft.js
+      // adminJobOwnerFields).
+      allow create: if isAdmin() && adminJobCreateOk(request.resource.data);
       // Jobs redesign phase 3 (docs/JOBS_BLUEPRINT.md §5.3): the poster may
       // edit the content of their own listing and flip jobStatus; edits stay
       // live. Moderation is admin-only: the poster can never change status, so
@@ -306,6 +313,34 @@ service cloud.firestore {
           && p.get("min", null) is number && p.get("min", 0) > 0
           && p.get("max", null) is number && p.get("max", 0) >= p.get("min", 0)
           && p.get("negotiable", false) is bool;
+      }
+      // Same content checks as an employer's post; fields read with .get().
+      function adminJobCreateOk(d) {
+        return d.get("postedByAdmin", false) == true
+          && d.get("postedByAdminUid", "") == request.auth.uid
+          && d.get("postedByAdminAt", null) == request.time
+          && d.get("createdAt", null) == request.time
+          && !d.keys().hasAny(["takedown", "assignmentHistory"])
+          && d.get("shortlistCount", 0) == 0
+          && jobFieldsOk(d)
+          && jobPayRangeOk(d)
+          && adminJobForBusinessOk(d);
+      }
+      // Owned by an existing business account and live at once; storeId and
+      // the verified badge only as that account really has them.
+      function adminJobForBusinessOk(d) {
+        let owner = /databases/$(database)/documents/users/$(string(d.get("postedByUid", "_")));
+        return d.get("ownerType", "") == "business"
+          && d.get("postedByUid", null) is string
+          && d.get("postedByUid", "") != ""
+          && exists(owner)
+          && d.get("status", "") == "approved"
+          && d.get("jobStatus", "") == "live"
+          && (d.get("storeId", null) == null
+              || d.get("storeId", null) == get(owner).data.get("storeId", "__no_linked_store__"))
+          && (d.get("postedByType", "individual") == "individual"
+              || (d.get("postedByType", "") == "verified_business"
+                  && get(owner).data.get("verificationStatus", "") == "verified"));
       }
       // A job may carry a storeId only if it's the poster's admin-set store link.
       function jobStoreIdOk(data) {

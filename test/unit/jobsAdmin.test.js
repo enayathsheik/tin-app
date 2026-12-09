@@ -363,3 +363,11 @@ describe("recent activity", () => {
     expect(approvalExport(approvals[0])).toMatchObject({ Business: "Store imp", Sent: "2026-11-01" });
   });
 });
+
+describe("post job for a business: who can be picked", () => {
+  it("approved businesses with an account only", async () => {
+    const { postableBusinesses } = await import("../../src/utils/jobsAdmin.js");
+    const rows = [{ key: "a", uid: "u1", state: "approved" }, { key: "b", uid: "", state: "approved" }, { key: "c", uid: "u3", state: "pending" }, { key: "d", uid: "u4", state: "none" }];
+    expect(postableBusinesses(rows).map(r => r.key)).toEqual(["a"]);
+  });
+});

@@ -9,7 +9,8 @@ import {
   WIZARD_STEPS, draftFromJob, emptyDraft, isShortAssignment, validateStep,
 } from "../utils/jobDraft.js";
 import { formatPay, normaliseJob } from "../utils/jobModel.js";
-import { createJob, loadJobForEdit, loadLinkedStore, updateJob } from "../lib/jobsPost";
+import { createJob, createJobForBusiness, loadJobForEdit, loadLinkedStore, updateJob } from "../lib/jobsPost";
+import { adminUid } from "../lib/superAdmin";
 import { loadMyPostingBlock } from "../lib/jobModeration";
 import { isTakenDown, takedownReason } from "../utils/jobModeration.js";
 import { validatePincode } from "../utils/helpers";
@@ -39,12 +40,20 @@ const EVP_OPTIONS = [
 
 // /jobs/post (new) and /jobs/:jobId/edit (edit own job). Five steps:
 // Business → The job → Pay → Why work with you → Review & publish.
-export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast }) {
-  const { jobId } = useParams();
+// onBehalf (Dec 2026, Admin → TIN Jobs Admin only): { target, onDone } — the
+// super admin posts for the business account `target` (users doc + uid); the
+// same form, prefilled from that account, saved by createJobForBusiness.
+export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast, onBehalf = null }) {
+  const params = useParams();
+  const jobId = onBehalf ? undefined : params.jobId;
   const { ensure } = useConsent();
   const isEdit = !!jobId;
   const navigate = useNavigate();
-  const key = user?.uid ? draftKey(user.uid, jobId) : null;
+  const target = onBehalf?.target || null;
+  const targetUid = target?.uid;
+  const key = user?.uid ? (target ? `${draftKey(user.uid, null)}:for:${target.uid}` : draftKey(user.uid, jobId)) : null;
+  const targetRef = useRef(target);
+  useEffect(() => { targetRef.current = target; }, [target]);
   // Latest user object for the loader, without re-running it on every App
   // re-render (the user object's identity changes; uid / storeId don't).
   const userRef = useRef(user);
@@ -70,6 +79,20 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
     let cancelled = false;
     (async () => {
       const user = userRef.current;
+      const owner = targetRef.current;
+      if (owner) {
+        // Admin posting for a business: their store and details, no posting-block check.
+        const linked = await loadLinkedStore(owner);
+        if (cancelled) return;
+        const base = emptyDraft(owner, linked);
+        if (linked) base.business = { ...base.business, name: linked.storeName || base.business.name };
+        const saved = readSaved(key);
+        setStore(linked);
+        setDraft(saved?.draft ? { ...base, ...saved.draft } : base);
+        if (saved?.step) { setStep(saved.step); setMaxStep(saved.maxStep || saved.step); }
+        setReady(true);
+        return;
+      }
       const [linked, blocked] = await Promise.all([loadLinkedStore(user), loadMyPostingBlock(user.uid)]);
       if (blocked) {
         if (!cancelled) { setLoadError(`Your account can’t post or edit jobs right now.${blocked.reason ? ` Reason: ${blocked.reason}.` : ""} Please contact TIN if you think this is a mistake.`); setReady(true); }
@@ -94,7 +117,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
       setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [uid, linkedStoreId, jobId, isEdit]);
+  }, [uid, linkedStoreId, jobId, isEdit, targetUid, key]);
 
   // Autosave on every change.
   useEffect(() => {
@@ -124,11 +147,13 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
       const errs = validateStep(s, draft);
       if (errs.length) { setStep(s); setErrors(errs); return; }
     }
-    // Consent (Dec 2026): employer screen before posting.
-    if (!(await ensure("employer"))) return;
+    // Consent (Dec 2026): employer screen before posting — not when the admin
+    // posts for a business (the business's own consent still gates contacts).
+    if (!target && !(await ensure("employer"))) return;
     setSaving(true);
     try {
-      const result = isEdit ? await updateJob(user, existing, draft, store) : { ...(await createJob(user, draft, store)), changed: true };
+      const result = target ? { ...(await createJobForBusiness(adminUid(), target, draft, store)), changed: true }
+        : isEdit ? await updateJob(user, existing, draft, store) : { ...(await createJob(user, draft, store)), changed: true };
       clearSaved(key);
       setDone({ id: isEdit ? existing.id : result.id, status: result.status, changed: result.changed });
       if (result.changed) toast?.(isEdit ? "Changes saved" : "Job posted! It's now live.", "ok");
@@ -184,6 +209,22 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
   }
   if (!ready) return shell(<div style={{ textAlign: "center", padding: 40, color: "var(--t3)" }}>Loading…</div>);
   if (loadError) return shell(<div style={{ ...card, padding: 24, textAlign: "center", color: "var(--t2)" }}>{loadError} <Link to="/jobs" style={{ color: "var(--acc)" }}>Back to Jobs</Link></div>);
+
+  if (done && target) {
+    return shell(
+      <div style={{ ...card, padding: "32px 20px", textAlign: "center" }}>
+        <div style={{ fontSize: 36, marginBottom: 8 }}>✅</div>
+        <h1 style={{ ...heading, fontSize: 24, margin: "0 0 6px" }}>Job posted for {draft?.business?.name || target.name || "the business"}</h1>
+        <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 auto 16px", maxWidth: 460 }}>
+          It’s live now and shows in their Employer Desk with a “Posted by TIN Admin” tag. They can manage it like their own job.
+        </p>
+        <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+          <button type="button" onClick={() => onBehalf.onDone?.(done.id)} style={btnPrimary}>Back to Jobs admin</button>
+          <a href={`/jobs/${done.id}`} target="_blank" rel="noreferrer" style={{ ...btnOutline, textDecoration: "none" }}>See the listing ↗</a>
+        </div>
+      </div>
+    );
+  }
 
   if (done) {
     const live = done.status === "approved" && (!isEdit || (existing?.jobStatus || "live") === "live");
@@ -242,9 +283,9 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
   let pane = null;
   if (step === 0) {
     pane = <>
-      <h2 style={{ ...heading, fontSize: 20, margin: "0 0 4px" }}>Your business</h2>
+      <h2 style={{ ...heading, fontSize: 20, margin: "0 0 4px" }}>{target ? "The business" : "Your business"}</h2>
       {store ? <>
-        <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>Taken from your TIN store profile. Edit it once there and every job uses it.</p>
+        <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>{target ? "Taken from the business's TIN store profile." : "Taken from your TIN store profile. Edit it once there and every job uses it."}</p>
         <div style={{ background: "var(--s2)", border: "1px solid var(--b1)", borderRadius: "var(--r)", padding: 12, marginBottom: 12 }}>
           <div style={{ fontWeight: 700, fontSize: 15, color: "var(--t1)" }}>{store.storeName}</div>
           <div style={{ fontSize: 12, color: "var(--t3)" }}>{[store.businessType, store.city].filter(Boolean).join(" · ")}</div>
@@ -270,7 +311,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
         </select>
       </Field>
       {/* L2b: claim an existing (possibly hidden, imported) store, or register a new one. */}
-      {!store && <FindYourBusiness user={user} onListStore={onListStore} defaultName={d.business.name} defaultCity={d.business.city} />}
+      {!store && !target && <FindYourBusiness user={user} onListStore={onListStore} defaultName={d.business.name} defaultCity={d.business.city} />}
     </>;
   }
 
@@ -458,9 +499,10 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast 
   }
 
   return shell(<>
-    <h1 style={{ ...heading, fontSize: 26, margin: "0 0 2px" }}>{isEdit ? "Edit job" : "Post a job"}</h1>
+    <h1 style={{ ...heading, fontSize: 26, margin: "0 0 2px" }}>{target ? `Post a job for ${target.name || "this business"}` : isEdit ? "Edit job" : "Post a job"}</h1>
+    {target && <div style={{ fontSize: 12, color: "#7c3aed", fontWeight: 700, margin: "2px 0 6px" }}>TIN Admin · saved as this business’s job, tagged “Posted by TIN Admin”. No consent pop-up.</div>}
     {/* L9: price from Admin → Pricing (free during launch). */}
-    {!isEdit && <PriceTag kind="jobPost" style={{ margin: "2px 0 6px" }} />}
+    {!isEdit && !target && <PriceTag kind="jobPost" style={{ margin: "2px 0 6px" }} />}
     <p style={{ fontSize: 13, color: "var(--t3)", margin: "0 0 12px" }}>From one helper for a day to a regional head. Five short steps.</p>
     <style>{`.pj-grid2{display:grid;grid-template-columns:1fr;gap:0 12px}@media (min-width:600px){.pj-grid2{grid-template-columns:1fr 1fr}}`}</style>
     <datalist id="pj-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>

@@ -122,6 +122,9 @@ export function buildJobs({ jobs, applications, users, limit }) {
 export const isUnassignedJob = (j) => j?.ownerType === "tin_admin" && !j?.postedByUid;
 export const UNASSIGNED_LABEL = "Unassigned – TIN Careers";
 export const POSTED_BY_OPTIONS = [["business", "Posted by the business"], ["tin_admin", "Posted by TIN admin"]];
+// "Post job for a business": Businesses-tab rows that can own a job —
+// approved (verified account, verified store or linked) and with an account.
+export const postableBusinesses = (businesses) => businesses.filter(b => b.state === "approved" && !!b.uid);
 export const shortlistText = (j) => usedOf(j.slots, j.limit);
 // "3/10", or just "3" while there's no limit (beta mode).
 export const usedOf = (used, limit) => (hasLimit(limit) ? `${used}/${limit}` : String(used));
