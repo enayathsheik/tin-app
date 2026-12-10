@@ -1,5 +1,5 @@
-// Super admin actions on one job: pause / resume / close (the Employer Desk's
-// own logic), delete (admin only in firestore.rules), and for TIN's own jobs
+// Super admin actions on any job: edit (the employers' own form), pause /
+// resume / filled / close / reopen (the Employer Desk's own logic), delete (admin only in firestore.rules), and for TIN's own jobs
 // "Go live" (drafts) and "Assign to business" (unassigned).
 import { useState } from "react";
 import { loadApplicants } from "../../../lib/applications";
@@ -9,17 +9,18 @@ import { BusinessPicker } from "./AdminPostJob";
 import { adminUid } from "../../../lib/superAdmin";
 import { closePlan, defaultNote } from "../../../utils/employerDesk.js";
 import { normaliseJob } from "../../../utils/jobModel.js";
+import { adminJobActions } from "../../../utils/jobsAdmin.js";
 import { CloseVacancySheet } from "../../jobs/desk/CloseVacancySheet";
 import { Sheet } from "../../jobs/desk/Sheet";
 
 const btn = { padding: "4px 10px" };
 const danger = { ...btn, color: "#b91c1c", borderColor: "#fecaca" };
 
-export function JobActions({ job, businesses = [], onChanged }) {
+export function JobActions({ job, businesses = [], onEdit, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [sheet, setSheet] = useState(null); // { kind: "close" | "delete" | "assign", apps }
-  const approved = job.raw.status === "approved";
+  const [sheet, setSheet] = useState(null); // { kind: "filled" | "closed" | "delete" | "assign", apps }
+  const can = adminJobActions(job.state);
 
   const run = async (fn) => {
     setBusy(true); setError("");
@@ -37,15 +38,18 @@ export function JobActions({ job, businesses = [], onChanged }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => onEdit(job.id)}>Edit</button>
         {job.state === "draft" && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#15803d" }} disabled={busy} onClick={() => run(async () => { await publishDraft(job.id); onChanged(false); })}>{job.unassigned ? "Go live as TIN Careers" : "Go live"}</button>}
         {job.unassigned && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#7c3aed" }} disabled={busy} onClick={() => open("assign")}>Assign to business</button>}
-        {approved && job.state === "open" && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("paused")}>Pause</button>}
-        {approved && job.state === "paused" && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Resume</button>}
-        {approved && (job.state === "open" || job.state === "paused") && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#b45309" }} disabled={busy} onClick={() => open("close")}>Close</button>}
+        {can.pause && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("paused")}>Pause</button>}
+        {can.resume && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Resume</button>}
+        {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#1d4ed8" }} disabled={busy} onClick={() => open("filled")}>Filled</button>}
+        {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#b45309" }} disabled={busy} onClick={() => open("closed")}>Close</button>}
+        {can.reopen && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Reopen</button>}
         <button type="button" className="btn-sm btn-out" style={danger} disabled={busy} onClick={() => open("delete")}>Delete</button>
       </div>
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 11, marginTop: 4 }}>⚠ {error}</div>}
-      {sheet?.kind === "close" && <CloseVacancySheet job={normaliseJob(job.raw)} apps={sheet.apps} employerUid={adminUid()} asAdmin onClose={() => setSheet(null)} onDone={() => done(false)} />}
+      {(sheet?.kind === "filled" || sheet?.kind === "closed") && <CloseVacancySheet startAs={sheet.kind} job={normaliseJob(job.raw)} apps={sheet.apps} employerUid={adminUid()} asAdmin onClose={() => setSheet(null)} onDone={() => done(false)} />}
       {sheet?.kind === "delete" && <DeleteSheet job={job} apps={sheet.apps} onClose={() => setSheet(null)} onDone={() => done(true)} />}
       {sheet?.kind === "assign" && <AssignSheet job={job} apps={sheet.apps} businesses={businesses} onClose={() => setSheet(null)} onDone={() => done(false)} />}
     </div>

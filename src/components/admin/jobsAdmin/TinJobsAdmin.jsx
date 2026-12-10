@@ -13,6 +13,7 @@ import {
 } from "../../../utils/jobsAdmin.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
+import { PostJobPage } from "../../../pages/PostJobPage";
 import { AdminPostJob } from "./AdminPostJob";
 import { ApplicationsTab } from "./ApplicationsTab";
 import { CandidatePage } from "./CandidatePage";
@@ -68,7 +69,7 @@ function Dashboard({ user }) {
   }, [load.data]);
 
   const push = (kind) => (id) => setStack(st => [...st, { kind, id }]);
-  const openCandidate = push("candidate"), openJob = push("job");
+  const openCandidate = push("candidate"), openJob = push("job"), openEdit = push("edit");
   const openPost = (unassigned) => setStack(st => [...st, { kind: "post", unassigned: !!unassigned }]);
   const setF = (t) => (f) => setFilters(all => ({ ...all, [t]: f }));
 
@@ -98,9 +99,10 @@ function Dashboard({ user }) {
       <div>
         <button type="button" className="btn-sm btn-out" style={{ marginBottom: 14 }} onClick={() => setStack(st => st.slice(0, -1))}>← Back</button>
         {top.kind === "post" && <AdminPostJob key={top.unassigned ? "u" : "b"} user={user} businesses={businesses} unassigned={top.unassigned} onDone={() => { setStack(st => st.slice(0, -1)); setTab("jobs"); reload(); }} />}
+        {top.kind === "edit" && <PostJobPage key={top.id} user={user} onBehalf={{ editJobId: top.id, onDone: () => { setStack(st => st.slice(0, -1)); reload(); } }} />}
         {top.kind === "candidate" && seekersById[top.id] && <CandidatePage key={top.id} seeker={seekersById[top.id]} jobsById={jobsById} onOpenJob={openJob} />}
         {top.kind === "job" && jobsById[top.id] && <JobApplicantsPage key={top.id} job={jobsById[top.id]} applications={appsByJob[top.id] || NONE} seekersById={seekersById} onOpenCandidate={openCandidate} onMoved={onMoved}
-          actions={<JobActions job={jobsById[top.id]} businesses={businesses} onChanged={(deleted) => { if (deleted) setStack(st => st.filter(x => !(x.kind === "job" && x.id === top.id))); reload(); }} />} />}
+          actions={<JobActions job={jobsById[top.id]} businesses={businesses} onEdit={openEdit} onChanged={(deleted) => { if (deleted) setStack(st => st.filter(x => !(x.kind === "job" && x.id === top.id))); reload(); }} />} />}
       </div>
     );
   }
@@ -148,7 +150,7 @@ function Dashboard({ user }) {
       {tab === "businesses" && <BusinessesTab businesses={businesses} f={filters.businesses} set={setF("businesses")} />}
       {tab === "consents" && <ConsentsTab users={load.data?.users} />}
       {tab === "applications" && <ApplicationsTab rows={applications} f={filters.applications} set={setF("applications")} seekersById={seekersById} onOpenJob={openJob} onOpenCandidate={openCandidate} onMoved={onMoved} />}
-      {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} onPost={openPost} businesses={businesses} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
+      {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} onPost={openPost} onEdit={openEdit} businesses={businesses} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
     </div>
   );
 }
@@ -207,7 +209,7 @@ function BusinessesTab({ businesses, f, set }) {
   );
 }
 
-function JobsTab({ jobs, f, set, onOpen, onPost, businesses, appsByJob, seekersById, onChanged }) {
+function JobsTab({ jobs, f, set, onOpen, onPost, onEdit, businesses, appsByJob, seekersById, onChanged }) {
   const rows = filterRows(jobs, f, JOB_FILTER);
   // Two sheets: the jobs, and every applicant of those jobs with contact + resume link.
   const doExport = async () => {
@@ -238,7 +240,7 @@ function JobsTab({ jobs, f, set, onOpen, onPost, businesses, appsByJob, seekersB
         ["Posted", r => fmtDate(r.created)],
         ["Applications", r => r.applicants],
         ["Shortlists used", r => <span style={{ fontWeight: r.full ? 800 : 400 }}>{shortlistText(r)}</span>],
-        ["Actions", r => <JobActions job={r} businesses={businesses} onChanged={onChanged} />],
+        ["Actions", r => <JobActions job={r} businesses={businesses} onEdit={onEdit} onChanged={onChanged} />],
       ]} />
     </>
   );

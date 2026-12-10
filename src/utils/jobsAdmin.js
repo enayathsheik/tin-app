@@ -88,6 +88,17 @@ export function jobState(job) {
   return job?.status === "approved" ? "open" : "pending";
 }
 
+// What the super admin can do to a job in each state, besides Edit and Delete
+// (always). Taken-down jobs are put back from Jobs Review; drafts have Go live.
+export function adminJobActions(state) {
+  return {
+    pause: state === "open",
+    resume: state === "paused",
+    close: ["open", "paused", "pending"].includes(state), // as Filled or Closed
+    reopen: ["filled", "closed"].includes(state),
+  };
+}
+
 export function buildJobs({ jobs, applications, users, limit }) {
   const apps = groupBy(applications, "jobId");
   const userBy = byId(users);

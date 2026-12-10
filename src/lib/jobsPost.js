@@ -130,6 +130,23 @@ export async function updateJob(user, before, draft, store) {
   return { status, changed: true };
 }
 
+// Super admin edits any job (`before` = the job as the form opened it). Only
+// what the admin changed is written; owner, store link, status and everyone's
+// saved business details stay as they are. If the business changed the same
+// fields meanwhile, nothing is saved. Returns { status, changed }.
+export async function updateJobAsAdmin(before, draft) {
+  const fields = buildJobFields(draft);
+  const changed = changedContentKeys(before, fields);
+  if (!changed.length) return { status: before.status, changed: false };
+  const now = await loadJobForEdit(before.id);
+  if (!now) throw new Error("This job no longer exists.");
+  if (changedContentKeys(before, Object.fromEntries(changed.map(k => [k, now[k]]))).length) {
+    throw new Error("The business changed this job while you were editing. Go back and open Edit again to see the latest version.");
+  }
+  await updateDoc(doc(db, "jobListings", before.id), { ...Object.fromEntries(changed.map(k => [k, fields[k]])), updatedAt: serverTimestamp() });
+  return { status: now.status, changed: true };
+}
+
 // Live jobs carrying this store's id, newest first (bounded). Needs the
 // composite index jobListings: storeId, status, jobStatus, createdAt desc.
 export async function fetchStoreOpenJobs(storeId, max = 20) {

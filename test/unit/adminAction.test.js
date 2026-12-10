@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { movedByAdmin, withAdminAction } from "../../src/utils/adminAction.js";
 import { stageUpdate } from "../../src/utils/applications.js";
 import { staleEmployerNames } from "../../src/utils/jobDraft.js";
-import { APPLICATION_FILTER, EMPTY_FILTERS, adminStageOptions, applicationExport, buildApplications, buildJobs, filterRows } from "../../src/utils/jobsAdmin.js";
+import { APPLICATION_FILTER, EMPTY_FILTERS, adminJobActions, adminStageOptions, applicationExport, buildApplications, buildJobs, filterRows } from "../../src/utils/jobsAdmin.js";
 
 const at = new Date("2026-12-10T10:00:00");
 
@@ -84,5 +84,17 @@ describe("applications still saying TIN Careers after an assign", () => {
     expect(staleEmployerNames(jobs, [
       app("a1", "assigned", "TIN Careers"), app("a2", "assigned", "HOM"), app("a3", "unassigned", "TIN Careers"), app("a4", "deleted", "TIN Careers"), { id: "a5", jobId: "assigned" },
     ])).toEqual([{ id: "a1", businessName: "HOM" }]);
+  });
+});
+
+describe("what the admin can do to a job in each state", () => {
+  const on = (state) => Object.entries(adminJobActions(state)).filter(([, v]) => v).map(([k]) => k);
+  it("pause, resume, filled / close, reopen only where they make sense", () => {
+    expect(on("open")).toEqual(["pause", "close"]);
+    expect(on("paused")).toEqual(["resume", "close"]);
+    expect(on("pending")).toEqual(["close"]);
+    expect(on("filled")).toEqual(["reopen"]);
+    expect(on("closed")).toEqual(["reopen"]);
+    for (const s of ["draft", "rejected"]) expect(on(s)).toEqual([]); // Go live / Jobs Review
   });
 });

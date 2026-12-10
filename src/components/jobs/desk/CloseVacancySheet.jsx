@@ -8,8 +8,8 @@ const big = { minHeight: 46, padding: "0 16px", borderRadius: 10, fontSize: 14, 
 // One confirmed action: the job becomes Filled or Closed, and open
 // applications move to "closed" with a polite (editable) note. Closing as
 // Filled keeps Selected / Offer sent / Offer accepted as they are.
-export function CloseVacancySheet({ job, apps, employerUid, asAdmin = false, onClose, onDone }) {
-  const [jobStatus, setJobStatus] = useState("filled");
+export function CloseVacancySheet({ job, apps, employerUid, asAdmin = false, startAs = "filled", onClose, onDone }) {
+  const [jobStatus, setJobStatus] = useState(startAs);
   const [note, setNote] = useState(defaultNote("closed", job.lane));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,7 +31,7 @@ export function CloseVacancySheet({ job, apps, employerUid, asAdmin = false, onC
   return (
     <Sheet title={`Close “${job.title}”`} onClose={onClose}>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        {[["filled", "✓ I hired someone"], ["closed", "Close without hiring"]].map(([k, l]) => (
+        {[["filled", asAdmin ? "✓ Filled – someone was hired" : "✓ I hired someone"], ["closed", "Close without hiring"]].map(([k, l]) => (
           <button key={k} type="button" onClick={() => setJobStatus(k)} aria-pressed={jobStatus === k}
             style={{ ...big, flex: 1, border: jobStatus === k ? "2px solid var(--acc)" : "1px solid var(--b2)", background: jobStatus === k ? "#e85a2a14" : "var(--s2)", color: jobStatus === k ? "var(--acc)" : "var(--t2)" }}>{l}</button>
         ))}
