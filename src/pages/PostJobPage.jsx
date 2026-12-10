@@ -180,7 +180,7 @@ export function PostJobPage({ user, isGuest, onRequireLogin, onListStore, toast,
     try {
       const result = unassigned ? { ...(await createUnassignedJob(adminUid(), { ...draft, business: { ...draft.business, name: TIN_CAREERS } }, publishAs)), changed: true }
         : target ? { ...(await createJobForBusiness(adminUid(), target, draft, store)), changed: true }
-        : adminEdit ? await updateJobAsAdmin(existing, draft)
+        : adminEdit ? await updateJobAsAdmin(existing, draft, adminUid())
         : isEdit ? await updateJob(user, existing, draft, store) : { ...(await createJob(user, draft, store)), changed: true };
       clearSaved(key);
       setDone({ id: isEdit ? existing.id : result.id, status: result.status, changed: result.changed });

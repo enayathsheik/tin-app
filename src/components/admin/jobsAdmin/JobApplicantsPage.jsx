@@ -6,6 +6,7 @@ import { applicantExport, applicantRow, jobStateLabel, shortlistText } from "../
 import { movedByAdmin } from "../../../utils/adminAction.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
+import { JobHistory } from "./JobHistory";
 import { StageMove } from "./StageMove";
 import { DataTable, Email, Facts, Phone, Pill, ResumeButton } from "./bits";
 import { dash, fmtDate, linkBtn, panel, panelTitle } from "./format";
@@ -60,6 +61,7 @@ export function JobApplicantsPage({ job, applications, seekersById, onOpenCandid
           ["Shortlists used", `${shortlistText(job)}${job.full ? " · full" : ""}${job.shortlisted > job.slots ? ` · ${job.shortlisted} shortlisted in all (some before the limit started)` : ""}`],
         ]} />
       </div>
+      <JobHistory job={job} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <div style={{ ...panelTitle, marginBottom: 0 }}>Applicants ({rows.length})</div>
         <button type="button" className="btn-sm btn-out" disabled={exp.busy || !loaded || !rows.length} onClick={doExport}>{exp.busy ? "Preparing…" : "📥 Download Excel"}</button>

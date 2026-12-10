@@ -11,7 +11,9 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { markJobRole } from "./jobRoles";
+import { addJobLog } from "./jobLog";
 import { addEntitlement, loadPricing } from "./pricing";
+import { editDetail, formChanges } from "../utils/jobLog.js";
 import { feeInForce } from "../utils/pricing.js";
 import { normaliseJob } from "../utils/jobModel.js";
 import { adminJobOwnerFields, buildJobFields, changedContentKeys, rememberedBusiness, unassignedJobFields } from "../utils/jobDraft.js";
@@ -133,17 +135,22 @@ export async function updateJob(user, before, draft, store) {
 // Super admin edits any job (`before` = the job as the form opened it). Only
 // what the admin changed is written; owner, store link, status and everyone's
 // saved business details stay as they are. If the business changed the same
-// fields meanwhile, nothing is saved. Returns { status, changed }.
-export async function updateJobAsAdmin(before, draft) {
+// fields meanwhile, nothing is saved. Recorded in the private admin
+// history (lib/jobLog.js). Returns { status, changed }.
+export async function updateJobAsAdmin(before, draft, adminUid) {
+  const edited = formChanges(before, draft);
+  if (!edited.length) return { status: before.status, changed: false };
   const fields = buildJobFields(draft);
   const changed = changedContentKeys(before, fields);
-  if (!changed.length) return { status: before.status, changed: false };
   const now = await loadJobForEdit(before.id);
   if (!now) throw new Error("This job no longer exists.");
   if (changedContentKeys(before, Object.fromEntries(changed.map(k => [k, now[k]]))).length) {
     throw new Error("The business changed this job while you were editing. Go back and open Edit again to see the latest version.");
   }
-  await updateDoc(doc(db, "jobListings", before.id), { ...Object.fromEntries(changed.map(k => [k, fields[k]])), updatedAt: serverTimestamp() });
+  const batch = writeBatch(db);
+  batch.update(doc(db, "jobListings", before.id), { ...Object.fromEntries(changed.map(k => [k, fields[k]])), updatedAt: serverTimestamp() });
+  addJobLog(batch, before.id, adminUid, "edited", editDetail(edited));
+  await batch.commit();
   return { status: now.status, changed: true };
 }
 

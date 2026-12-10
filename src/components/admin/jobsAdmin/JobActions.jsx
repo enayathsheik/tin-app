@@ -3,7 +3,7 @@
 // "Go live" (drafts) and "Assign to business" (unassigned).
 import { useState } from "react";
 import { loadApplicants } from "../../../lib/applications";
-import { setJobStatus } from "../../../lib/employerDesk";
+import { setJobStatusAsAdmin } from "../../../lib/jobLog";
 import { assignJob, deleteJob, publishDraft } from "../../../lib/jobsAdmin";
 import { BusinessPicker } from "./AdminPostJob";
 import { adminUid } from "../../../lib/superAdmin";
@@ -30,7 +30,7 @@ export function JobActions({ job, businesses = [], onEdit, onChanged }) {
     }
     setBusy(false);
   };
-  const status = (s) => run(async () => { await setJobStatus(job.id, s); onChanged(false); });
+  const status = (s, action) => run(async () => { await setJobStatusAsAdmin(job.id, s, adminUid(), action); onChanged(false); });
   // Applicants are read again so nobody who applied a minute ago is missed.
   const open = (kind) => run(async () => setSheet({ kind, apps: await loadApplicants(job.id) }));
   const done = (deleted) => { setSheet(null); onChanged(deleted); };
@@ -41,11 +41,11 @@ export function JobActions({ job, businesses = [], onEdit, onChanged }) {
         <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => onEdit(job.id)}>Edit</button>
         {job.state === "draft" && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#15803d" }} disabled={busy} onClick={() => run(async () => { await publishDraft(job.id); onChanged(false); })}>{job.unassigned ? "Go live as TIN Careers" : "Go live"}</button>}
         {job.unassigned && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#7c3aed" }} disabled={busy} onClick={() => open("assign")}>Assign to business</button>}
-        {can.pause && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("paused")}>Pause</button>}
-        {can.resume && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Resume</button>}
+        {can.pause && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("paused", "paused")}>Pause</button>}
+        {can.resume && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live", "resumed")}>Resume</button>}
         {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#1d4ed8" }} disabled={busy} onClick={() => open("filled")}>Filled</button>}
         {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#b45309" }} disabled={busy} onClick={() => open("closed")}>Close</button>}
-        {can.reopen && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live")}>Reopen</button>}
+        {can.reopen && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live", "reopened")}>Reopen</button>}
         <button type="button" className="btn-sm btn-out" style={danger} disabled={busy} onClick={() => open("delete")}>Delete</button>
       </div>
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 11, marginTop: 4 }}>⚠ {error}</div>}

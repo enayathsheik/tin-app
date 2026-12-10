@@ -11,6 +11,8 @@ import { stageUpdate } from "../utils/applications.js";
 import { withAdminAction } from "../utils/adminAction.js";
 import { normaliseJob } from "../utils/jobModel.js";
 import { ShortlistFullError, planShortlistSlots, shortlistCountOf } from "../utils/shortlist.js";
+import { closeDetail } from "../utils/jobLog.js";
+import { addJobLog } from "./jobLog";
 import { loadShortlistLimit, writeFirstShortlist } from "./shortlist";
 
 export const DESK_PAGE_SIZE = 20;
@@ -91,7 +93,10 @@ async function writeStageBatches(apps, stage, byUid, note, jobUpdate = null, asA
   for (let i = 0; i < chunks.length; i++) {
     const batch = writeBatch(db);
     for (const { app, update } of chunks[i]) batch.update(doc(db, "jobApplications", app.id), toWrite(update));
-    if (jobUpdate && i === chunks.length - 1) batch.update(doc(db, "jobListings", jobUpdate.id), jobUpdate.data);
+    if (jobUpdate && i === chunks.length - 1) {
+      batch.update(doc(db, "jobListings", jobUpdate.id), jobUpdate.data);
+      if (asAdmin) addJobLog(batch, jobUpdate.id, byUid, jobUpdate.data.jobStatus, closeDetail(apps.length));
+    }
     await batch.commit();
   }
   const result = [...slottedDone, ...updated].map(({ app, update }) => ({ ...app, ...update }));
@@ -108,7 +113,8 @@ export function bulkMoveApplications(apps, stage, byUid, note = "") {
 
 // Close a vacancy: the job becomes "filled" or "closed" and the given open
 // applications move to "closed" with the note — one batch for any normal
-// shop (up to 400 applications). asAdmin: the super admin closes it for them.
+// shop (up to 400 applications). asAdmin: the super admin closes it for them
+// (also recorded in the private admin history, lib/jobLog.js).
 export function closeVacancy(jobId, jobStatus, appsToClose, byUid, note = "", { asAdmin = false } = {}) {
   return writeStageBatches(appsToClose, "closed", byUid, note, {
     id: jobId, data: { jobStatus, updatedAt: serverTimestamp() },
