@@ -56,7 +56,7 @@ export function ResumeButton({ resume, label = "View / Download" }) {
 const field = { width: "auto", minWidth: 0, padding: "8px 10px", fontSize: 13 };
 
 // Search box + city / role / status / date range, with Export on the right.
-export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, statusLabel = "All statuses", businesses, postedBy, searchHint, count, total, onExport, dateLabel }) {
+export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, statusLabel = "All statuses", businesses, jobs, postedBy, searchHint, count, total, onExport, dateLabel }) {
   const [exp, setExp] = useState({ busy: false, error: "" });
   const up = (k) => (e) => set({ ...f, [k]: e.target.value });
   const active = Object.values(f).some(Boolean);
@@ -77,20 +77,30 @@ export function FilterBar({ f, set, cities, roles, roleLabel, lanes, statuses, s
             {businesses.map(b => <option key={b} value={b}>{b}</option>)}
           </select>
         )}
+        {jobs && (
+          <select className="fi" aria-label="Job" value={f.job || ""} onChange={up("job")} style={{ ...field, maxWidth: 260 }}>
+            <option value="">All jobs</option>
+            {jobs.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+          </select>
+        )}
         {postedBy && (
           <select className="fi" aria-label="Posted by" value={f.postedBy || ""} onChange={up("postedBy")} style={field}>
             <option value="">Posted by anyone</option>
             {postedBy.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         )}
-        <select className="fi" aria-label="City" value={f.city} onChange={up("city")} style={field}>
-          <option value="">All cities</option>
-          {cities.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select className="fi" aria-label={roleLabel} value={f.role} onChange={up("role")} style={{ ...field, maxWidth: 220 }}>
-          <option value="">{roleLabel}</option>
-          {roles.map(r => <option key={r} value={r}>{r}</option>)}
-        </select>
+        {cities && (
+          <select className="fi" aria-label="City" value={f.city} onChange={up("city")} style={field}>
+            <option value="">All cities</option>
+            {cities.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+        {roles && (
+          <select className="fi" aria-label={roleLabel} value={f.role} onChange={up("role")} style={{ ...field, maxWidth: 220 }}>
+            <option value="">{roleLabel}</option>
+            {roles.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
         {lanes && (
           <select className="fi" aria-label="Lane" value={f.lane} onChange={up("lane")} style={field}>
             <option value="">All lanes</option>

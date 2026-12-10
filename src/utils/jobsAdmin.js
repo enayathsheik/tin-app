@@ -9,9 +9,10 @@
 //  - employer:   posted a job, or the account is a business (retailer role, or
 //                linked to a store — the same signals as utils/jobRoles.js).
 // One account can be both.
-import { AVAIL, EDU, FUNCS, INDUSTRIES, LANES, TRADES, TYPES, isKey, labelOf } from "../data/jobsTaxonomy.js";
-import { currentStage, isContactUnlocked, isFromSearch } from "./applications.js";
-import { vacancyTab, weekRange } from "./employerDesk.js";
+import { AVAIL, EDU, FUNCS, INDUSTRIES, LANES, TRADES, TYPES, ST, isKey, labelOf } from "../data/jobsTaxonomy.js";
+import { movedByAdmin } from "./adminAction.js";
+import { currentStage, isContactUnlocked, isFinal, isFromSearch, stageLabel as labelOfStage } from "./applications.js";
+import { moveOptions, vacancyTab, weekRange } from "./employerDesk.js";
 import { normaliseJob } from "./jobModel.js";
 import { isApplyReady, missingForApply, profileFromDocs } from "./jobProfile.js";
 import { isEmployerByAccount, isSeekerByAccount } from "./jobRoles.js";
@@ -506,7 +507,7 @@ export function summarise({ users, seekers, employers, businesses = [], jobRows,
 }
 
 // ── Search + filters ─────────────────────────────────────────
-export const EMPTY_FILTERS = { q: "", city: "", role: "", lane: "", status: "", business: "", postedBy: "", from: "", to: "" };
+export const EMPTY_FILTERS = { q: "", city: "", role: "", lane: "", status: "", business: "", job: "", postedBy: "", from: "", to: "" };
 const norm = (v) => s(v).toLowerCase();
 
 // Distinct values, ignoring case ("Pune" / "pune "), sorted; first spelling kept.
@@ -526,10 +527,11 @@ export function matchesSearch(text, q) {
 }
 
 // `text(row)` = searchable text, `roles(row)` = values the role filter matches.
-export function filterRows(rows, f, { text, roles, status, lane, business, postedBy, date = (r) => r.created }) {
+export function filterRows(rows, f, { text, roles, status, lane, business, job, postedBy, date = (r) => r.created }) {
   return rows.filter(r => {
     if (f.q && !matchesSearch(text(r), f.q)) return false;
     if (f.business && business && norm(business(r)) !== norm(f.business)) return false;
+    if (f.job && job && job(r) !== f.job) return false;
     if (f.postedBy && postedBy && postedBy(r) !== f.postedBy) return false;
     if (f.city && norm(r.city) !== norm(f.city)) return false;
     if (f.role && !roles(r).some(x => norm(x) === norm(f.role))) return false;
@@ -586,6 +588,46 @@ export function applicantRow(app, seeker, contact, stageLabel) {
   };
 }
 
+// ── All Applications ─────────────────────────────────────────
+// One application with its job. `job` = its buildJobs row, or null when the
+// job was deleted (title and business then come from the application itself).
+export function applicationRow(app, job, seeker, contact) {
+  const h = list(app.stageHistory);
+  return {
+    ...applicantRow(app, seeker, contact, labelOfStage),
+    job: job || null,
+    jobId: s(app.jobId),
+    jobTitle: job?.title || s(app.jobSnapshot?.title) || "(untitled job)",
+    business: job ? job.employer : s(app.jobSnapshot?.businessName),
+    stage: currentStage(app),
+    stageAt: toDate(h[h.length - 1]?.at),
+    byAdmin: movedByAdmin(app),
+  };
+}
+export function buildApplications({ applications, jobsById, seekersById, contacts = {} }) {
+  return applications.map(a => applicationRow(a, jobsById[a.jobId], seekersById[a.applicantUid], contacts[a.id]))
+    .sort((a, b) => (b.appliedOn?.getTime() || 0) - (a.appliedOn?.getTime() || 0));
+}
+export const STAGE_OPTIONS = Object.entries(ST).map(([k, v]) => [k, v.label]);
+export const APPLICATION_FILTER = {
+  text: (r) => [r.name, r.phone, r.email, r.city, r.roleText, r.jobTitle, r.business].join(" "),
+  status: (r) => r.stage,
+  business: (r) => r.business,
+  job: (r) => r.jobId,
+  date: (r) => r.appliedOn,
+};
+
+// Stages the admin may set for the business: what the business itself could
+// pick now, plus the interview invite (or a new time). Not the two "ask"
+// stages — they also send a chat message from the business's own account.
+export const INTERVIEW_STAGES = ["int_invited", "int_rescheduled"];
+export function adminStageOptions(app) {
+  const stage = currentStage(app);
+  if (isFinal(stage)) return [];
+  const invite = [...INTERVIEW_STAGES, "int_scheduled"].includes(stage) ? "int_rescheduled" : "int_invited";
+  return [...moveOptions(app).filter(x => x !== "info_req" && x !== "assess_req"), invite];
+}
+
 // ── Export rows ──────────────────────────────────────────────
 // `link` = resume link already fetched for that row ("" when none).
 export const seekerExport = (r, link = "") => ({
@@ -615,6 +657,10 @@ export const jobExport = (r) => ({
   City: r.city, Role: r.roles.join(", "), Pay: r.payText, Status: jobStateLabel(r.state),
   "Posted by": r.postedBy === "tin_admin" ? "TIN admin" : "Business", Posted: ymd(r.created),
   Applicants: r.applicants, "Shortlists used": shortlistText(r),
+});
+export const applicationExport = (r, link = "") => ({
+  ...applicantExport({ title: r.jobTitle, employer: r.business, city: r.job?.city || s(r.app.jobSnapshot?.city) }, r, link),
+  "Job status": r.job ? jobStateLabel(r.job.state) : "Deleted", "Stage changed": ymd(r.stageAt), "Changed by TIN admin": r.byAdmin ? "Yes" : "",
 });
 export const applicantExport = (job, a, link = "") => ({
   Job: job.title, Employer: job.employer, "Job city": job.city,

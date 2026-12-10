@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { loadApplicationContact } from "../../lib/applications";
 import { logContactUnlock } from "../../lib/consent";
+import { useConsent } from "./consentContext";
 
 const btn = { minHeight: 44, padding: "0 14px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
@@ -18,7 +19,15 @@ export function useContactReveal(employer) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const reveal = (app, jobTitle) => { setError(""); setAsk({ app, jobTitle }); };
+  const { ensure } = useConsent();
+
+  // Normally the employer screen was done when they shortlisted. If TIN admin
+  // acted on this application for them, it may not be — ask now (the rules
+  // need it too).
+  const reveal = async (app, jobTitle) => {
+    if (app.actionByAdmin && !(await ensure("employer"))) return;
+    setError(""); setAsk({ app, jobTitle });
+  };
   const close = () => { if (!busy) setAsk(null); };
   const confirm = async () => {
     const { app } = ask;

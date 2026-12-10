@@ -306,6 +306,14 @@ export function assignmentUpdate(job, target, { businessName, storeId = null, ad
 }
 // The only business reference an application stores (shown to the candidate).
 export const applicationAssignUpdate = (businessName) => ({ "jobSnapshot.businessName": s(businessName) });
+// Applications that still say "TIN Careers" though their job was assigned
+// (sent while, or from a page opened before, it was): [{ id, businessName }].
+export function staleEmployerNames(jobs, applications) {
+  const names = new Map(jobs.filter(j => j.postedByAdmin === true && j.postedByUid && s(j.businessName) && s(j.businessName) !== TIN_CAREERS)
+    .map(j => [j.id, s(j.businessName)]));
+  return applications.filter(a => a.jobSnapshot?.businessName === TIN_CAREERS && names.has(a.jobId))
+    .map(a => ({ id: a.id, businessName: names.get(a.jobId) }));
+}
 
 // Business details remembered on the account for next time (users/{uid}.jobBusiness).
 export const rememberedBusiness = (d) => ({

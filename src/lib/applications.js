@@ -10,6 +10,7 @@ import { markJobRole } from "./jobRoles";
 import { writeFirstShortlist } from "./shortlist";
 import { applicationContact, applicationSnapshot } from "../utils/jobProfile.js";
 import { currentStage, isContactUnlocked, isFromSearch, stageUpdate } from "../utils/applications.js";
+import { withAdminAction } from "../utils/adminAction.js";
 import { validateCvFile } from "./jobProfiles";
 
 const safeName = (n) => n.replace(/[^\w.\- ]+/g, "_").slice(-80);
@@ -113,12 +114,15 @@ export async function loadApplicants(jobId) {
 }
 
 // Stage change by either side. Returns the new app object for the UI.
+// opts.asAdmin: the super admin acting for the business (byUid = the admin).
 export async function moveApplication(app, stage, by, byUid, opts = {}) {
-  const update = stageUpdate(app, stage, by, byUid, { ...opts, at: new Date() });
+  const planned = stageUpdate(app, stage, by, byUid, { ...opts, at: new Date() });
+  const update = opts.asAdmin ? withAdminAction(planned, byUid) : planned;
   const toWrite = {
     ...update,
     stageHistory: update.stageHistory.map(e => ({ ...e, at: e.at instanceof Date ? Timestamp.fromDate(e.at) : e.at })),
     ...(update.contactUnlockedAt ? { contactUnlockedAt: serverTimestamp() } : {}), // L8
+    ...(opts.asAdmin ? { actionAt: serverTimestamp() } : {}),
     updatedAt: serverTimestamp(),
   };
   // L10: a first shortlist also takes a shortlist slot (same batch).

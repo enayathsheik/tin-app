@@ -8,7 +8,7 @@ const big = { minHeight: 46, padding: "0 16px", borderRadius: 10, fontSize: 14, 
 // One confirmed action: the job becomes Filled or Closed, and open
 // applications move to "closed" with a polite (editable) note. Closing as
 // Filled keeps Selected / Offer sent / Offer accepted as they are.
-export function CloseVacancySheet({ job, apps, employerUid, onClose, onDone }) {
+export function CloseVacancySheet({ job, apps, employerUid, asAdmin = false, onClose, onDone }) {
   const [jobStatus, setJobStatus] = useState("filled");
   const [note, setNote] = useState(defaultNote("closed", job.lane));
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export function CloseVacancySheet({ job, apps, employerUid, onClose, onDone }) {
   const confirm = async () => {
     setBusy(true); setError("");
     try {
-      const closed = await closeVacancy(job.id, jobStatus, plan.close, employerUid, note);
+      const closed = await closeVacancy(job.id, jobStatus, plan.close, employerUid, note, { asAdmin });
       onDone(jobStatus, closed);
     } catch (e) {
       console.error("[desk] close vacancy failed:", e);

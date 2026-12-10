@@ -1,18 +1,20 @@
 // Reads for Admin → TIN Jobs Admin (client SDK as the TIN super admin;
 // firestore.rules / storage.rules let only isAdmin() do these reads).
-// Writes: deleteJob, assignJob, publishDraft (admin-only in firestore.rules). Approvals
+// Writes: deleteJob, assignJob, publishDraft, moveApplicationAsAdmin and the
+// employer-name fix after an assign (admin-only in firestore.rules). Approvals
 // and pause / close reuse storeClaims, storeVerification and employerDesk.
 // Shapes: src/utils/jobsAdmin.js.
 import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "../firebase/config";
-import { contactDocRef, loadApplicants } from "./applications";
+import { contactDocRef, loadApplicants, moveApplication } from "./applications";
 import { closeVacancy } from "./employerDesk";
 import { loadLinkedStore } from "./jobsPost";
 import { addEntitlement, loadPricing } from "./pricing";
 import { loadShortlistLimit } from "./shortlist";
+import { currentStage, stageLabel } from "../utils/applications.js";
 import { closePlan } from "../utils/employerDesk.js";
-import { applicationAssignUpdate, assignmentUpdate } from "../utils/jobDraft.js";
+import { applicationAssignUpdate, assignmentUpdate, staleEmployerNames } from "../utils/jobDraft.js";
 import { feeInForce } from "../utils/pricing.js";
 import { bulkUploaderIds, contactsNeeded, isBusinessStore } from "../utils/jobsAdmin.js";
 import { adminUid } from "./superAdmin";
@@ -75,7 +77,7 @@ export async function loadJobsAdmin() {
     }),
   ]);
   const stores = Object.fromEntries(storeList.filter(Boolean).map(x => [x.id, x]));
-  return { users, profiles, privates, jobs, applications, claims, limit, contacts, stores };
+  return { users, profiles, privates, jobs, applications: await withEmployerNamesFixed(jobs, applications), claims, limit, contacts, stores };
 }
 
 // Delete a job for good. Its open applications are closed first, with the
@@ -83,7 +85,7 @@ export async function loadJobsAdmin() {
 // The applications themselves stay (candidates still see them in their list).
 export async function deleteJob(jobId, adminUid, note) {
   const { close } = closePlan(await loadApplicants(jobId), "closed");
-  if (close.length) await closeVacancy(jobId, "closed", close, adminUid, note);
+  if (close.length) await closeVacancy(jobId, "closed", close, adminUid, note, { asAdmin: true });
   await deleteDoc(doc(db, "jobListings", jobId));
 }
 
@@ -115,7 +117,49 @@ export async function assignJob(jobId, target, adminUid) {
   const pricing = await loadPricing();
   addEntitlement(batch, "job_post", target.uid, jobId, feeInForce(pricing, "jobPostFee"));
   await batch.commit();
-  return { moved: apps.length, businessName };
+  // Assigned. Anyone who applied while that ran still says "TIN Careers": fix
+  // them now. A failure here isn't a failed assign — the next load retries.
+  let moved = apps.length;
+  try {
+    const now = await loadApplicants(jobId);
+    moved = now.length;
+    await saveEmployerNames(staleEmployerNames([{ ...job, id: jobId, postedByUid: target.uid, businessName }], now));
+  } catch (e) { console.warn("[jobs-admin] employer name on late applications not updated yet:", e); }
+  return { moved, businessName };
+}
+
+// `stale` = staleEmployerNames(...): [{ id, businessName }].
+async function saveEmployerNames(stale) {
+  for (let i = 0; i < stale.length; i += MAX_BATCH_WRITES) {
+    const batch = writeBatch(db);
+    for (const x of stale.slice(i, i + MAX_BATCH_WRITES)) batch.update(doc(db, "jobApplications", x.id), applicationAssignUpdate(x.businessName));
+    await batch.commit();
+  }
+}
+
+// A candidate who had the job page open before the assign and applied after it
+// saves the old name, however late. So every time this dashboard loads, put
+// right any that are left. Never blocks the dashboard.
+async function withEmployerNamesFixed(jobs, applications) {
+  const stale = staleEmployerNames(jobs, applications);
+  if (!stale.length) return applications;
+  try { await saveEmployerNames(stale); } catch (e) {
+    console.warn("[jobs-admin] employer names not updated:", e);
+    return applications;
+  }
+  const names = new Map(stale.map(x => [x.id, x.businessName]));
+  return applications.map(a => (names.has(a.id) ? { ...a, jobSnapshot: { ...a.jobSnapshot, businessName: names.get(a.id) } } : a));
+}
+
+// Stage change for the business. The rules let the admin write anything, so
+// read the application again first: never overwrite a move the candidate or
+// the business made since this page was loaded.
+export async function moveApplicationAsAdmin(app, stage, adminUid, { note = "", interview = null } = {}) {
+  const snap = await getDoc(doc(db, "jobApplications", app.id));
+  if (!snap.exists()) throw new Error("This application no longer exists.");
+  const fresh = { ...snap.data(), id: app.id };
+  if (currentStage(fresh) !== currentStage(app)) throw new Error(`It has moved to “${stageLabel(currentStage(fresh))}” since you opened this page. Refresh and try again.`);
+  return moveApplication(fresh, stage, "employer", adminUid, { note, interview, asAdmin: true });
 }
 
 // A draft goes public (as TIN Careers, or as its business if assigned).

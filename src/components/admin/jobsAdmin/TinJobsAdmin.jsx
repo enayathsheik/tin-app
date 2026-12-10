@@ -1,18 +1,20 @@
 // Admin → TIN Jobs Admin: everything about TIN Jobs in one place, for the TIN
 // super admin only (src/lib/superAdmin.js decides what's shown; firestore.rules
 // and storage.rules decide what can actually be read). Read-only except
-// approve / reject (OverviewTab), job actions (JobActions) and posting as TIN (AdminPostJob).
+// approve / reject (OverviewTab), job actions (JobActions), posting as TIN
+// (AdminPostJob) and stage changes for a business (StageMove).
 import { useEffect, useMemo, useState } from "react";
 import { isSuperAdmin } from "../../../lib/superAdmin";
 import { loadContacts, loadJobsAdmin, resumeLinks } from "../../../lib/jobsAdmin";
 import {
   BUSINESS_FILTER, BUSINESS_STATES, EMPTY_FILTERS, JOB_FILTER, JOB_STATES, LANE_OPTIONS, POSTED_BY_OPTIONS, PROFILE_OPTIONS, SEEKER_FILTER,
-  applicantExport, applicantRow, buildActivity, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
+  applicantExport, applicantRow, buildActivity, buildApplications, buildApprovals, buildBusinesses, buildEmployers, buildJobs, buildSeekers,
   businessExport, businessStateLabel, distinct, filterRows, jobExport, jobStateLabel, laneText, seekerExport, shortlistText, summarise, usedOf, whatsappLink,
 } from "../../../utils/jobsAdmin.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
 import { AdminPostJob } from "./AdminPostJob";
+import { ApplicationsTab } from "./ApplicationsTab";
 import { CandidatePage } from "./CandidatePage";
 import { JobActions } from "./JobActions";
 import { JobApplicantsPage } from "./JobApplicantsPage";
@@ -21,7 +23,7 @@ import { ConsentsTab } from "./ConsentsTab";
 import { DataTable, Email, FilterBar, Phone, Pill, ResumeButton, WhatsApp } from "./bits";
 import { dash, fmtDate, linkBtn } from "./format";
 
-const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"], ["consents", "Consents & unlocks"]];
+const TABS = [["overview", "Overview"], ["businesses", "Businesses"], ["seekers", "Job Seekers"], ["jobs", "Jobs"], ["applications", "All Applications"], ["consents", "Consents & unlocks"]];
 
 export function TinJobsAdmin({ user }) {
   return isSuperAdmin() ? <Dashboard user={user} /> : <div style={{ padding: 24, color: "var(--t3)" }}>Only the TIN super admin can open this page.</div>;
@@ -31,7 +33,7 @@ function Dashboard({ user }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState({ key: -1, data: null, error: "" });
   const [tab, setTab] = useState("overview");
-  const [filters, setFilters] = useState({ businesses: EMPTY_FILTERS, seekers: EMPTY_FILTERS, jobs: EMPTY_FILTERS });
+  const [filters, setFilters] = useState({ businesses: EMPTY_FILTERS, seekers: EMPTY_FILTERS, jobs: EMPTY_FILTERS, applications: EMPTY_FILTERS });
   const [stack, setStack] = useState([]); // opened candidates / jobs, for Back
   const [decided, setDecided] = useState({}); // approvals just acted on, hidden until the reload
   useEffect(() => {
@@ -54,12 +56,13 @@ function Dashboard({ user }) {
     const employers = buildEmployers({ users, jobRows: jobs, stores });
     const approvals = buildApprovals({ users, claims, stores });
     const businesses = buildBusinesses({ users, jobRows: jobs, stores, claims, employers, approvals });
+    const jobsById = Object.fromEntries(jobs.map(j => [j.id, j]));
+    const seekersById = Object.fromEntries(seekers.map(x => [x.uid, x]));
     return {
-      jobs, seekers, businesses, approvals,
+      jobs, seekers, businesses, approvals, jobsById, seekersById,
+      applications: buildApplications({ applications, jobsById, seekersById, contacts: load.data.contacts }),
       activity: buildActivity({ users, jobRows: jobs, applications }),
       sum: summarise({ users, seekers, employers, businesses, jobRows: jobs, applications }),
-      jobsById: Object.fromEntries(jobs.map(j => [j.id, j])),
-      seekersById: Object.fromEntries(seekers.map(x => [x.uid, x])),
       appsByJob: applications.reduce((m, a) => { (m[a.jobId] = m[a.jobId] || []).push(a); return m; }, {}),
     };
   }, [load.data]);
@@ -75,10 +78,20 @@ function Dashboard({ user }) {
       : <div style={{ padding: 24, color: "var(--t3)" }}>Loading…</div>;
   }
 
-  const { jobs, seekers, businesses, activity, sum, jobsById, seekersById, appsByJob } = view;
+  const { jobs, applications, seekers, businesses, activity, sum, jobsById, seekersById, appsByJob } = view;
   const approvals = view.approvals.filter(a => !decided[a.key]);
   const reload = () => setReloadKey(k => k + 1);
   const onDecided = (key) => { setDecided(d => ({ ...d, [key]: true })); reload(); };
+  // A stage change: put the new application in place (and the job's shortlist
+  // count, if it took one) without loading everything again.
+  const onMoved = (u) => setLoad(l => ({
+    ...l,
+    data: {
+      ...l.data,
+      applications: l.data.applications.map(a => (a.id === u.id ? u : a)),
+      jobs: u._jobShortlistCount ? l.data.jobs.map(j => (j.id === u.jobId ? { ...j, shortlistCount: u._jobShortlistCount } : j)) : l.data.jobs,
+    },
+  }));
   const top = stack[stack.length - 1];
   if (top) {
     return (
@@ -86,7 +99,7 @@ function Dashboard({ user }) {
         <button type="button" className="btn-sm btn-out" style={{ marginBottom: 14 }} onClick={() => setStack(st => st.slice(0, -1))}>← Back</button>
         {top.kind === "post" && <AdminPostJob key={top.unassigned ? "u" : "b"} user={user} businesses={businesses} unassigned={top.unassigned} onDone={() => { setStack(st => st.slice(0, -1)); setTab("jobs"); reload(); }} />}
         {top.kind === "candidate" && seekersById[top.id] && <CandidatePage key={top.id} seeker={seekersById[top.id]} jobsById={jobsById} onOpenJob={openJob} />}
-        {top.kind === "job" && jobsById[top.id] && <JobApplicantsPage key={top.id} job={jobsById[top.id]} applications={appsByJob[top.id] || NONE} seekersById={seekersById} onOpenCandidate={openCandidate}
+        {top.kind === "job" && jobsById[top.id] && <JobApplicantsPage key={top.id} job={jobsById[top.id]} applications={appsByJob[top.id] || NONE} seekersById={seekersById} onOpenCandidate={openCandidate} onMoved={onMoved}
           actions={<JobActions job={jobsById[top.id]} businesses={businesses} onChanged={(deleted) => { if (deleted) setStack(st => st.filter(x => !(x.kind === "job" && x.id === top.id))); reload(); }} />} />}
       </div>
     );
@@ -125,7 +138,7 @@ function Dashboard({ user }) {
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--b2)", background: tab === id ? "var(--acc)" : "#fff", color: tab === id ? "#fff" : "var(--t1)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-            {label}{id === "overview" ? (approvals.length ? ` (${approvals.length} to approve)` : "") : id === "consents" ? "" : ` (${{ seekers, businesses, jobs }[id].length})`}
+            {label}{id === "overview" ? (approvals.length ? ` (${approvals.length} to approve)` : "") : id === "consents" ? "" : ` (${{ seekers, businesses, jobs, applications }[id].length})`}
           </button>
         ))}
       </div>
@@ -134,6 +147,7 @@ function Dashboard({ user }) {
       {tab === "seekers" && <SeekersTab seekers={seekers} f={filters.seekers} set={setF("seekers")} onOpen={openCandidate} />}
       {tab === "businesses" && <BusinessesTab businesses={businesses} f={filters.businesses} set={setF("businesses")} />}
       {tab === "consents" && <ConsentsTab users={load.data?.users} />}
+      {tab === "applications" && <ApplicationsTab rows={applications} f={filters.applications} set={setF("applications")} seekersById={seekersById} onOpenJob={openJob} onOpenCandidate={openCandidate} onMoved={onMoved} />}
       {tab === "jobs" && <JobsTab jobs={jobs} f={filters.jobs} set={setF("jobs")} onOpen={openJob} onPost={openPost} businesses={businesses} appsByJob={appsByJob} seekersById={seekersById} onChanged={reload} />}
     </div>
   );
@@ -210,6 +224,7 @@ function JobsTab({ jobs, f, set, onOpen, onPost, businesses, appsByJob, seekersB
     <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         <button type="button" className="btn-sm" style={{ background: "var(--acc)", color: "#fff" }} onClick={() => onPost(false)}>+ Post job for a business</button>
+        <button type="button" className="btn-sm btn-out" onClick={() => onPost(true)}>+ Post job (no business yet)</button>
       </div>
       <FilterBar f={f} set={set} searchHint="Search title, employer, city…" cities={distinct(jobs.map(r => r.city))}
         businesses={distinct(jobs.map(JOB_FILTER.business))} postedBy={POSTED_BY_OPTIONS}

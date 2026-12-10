@@ -278,8 +278,10 @@ service cloud.firestore {
       match /shortlistSlots/{slot} {
         allow read: if request.auth != null
           && (isAdmin() || get(/databases/$(database)/documents/jobListings/$(jobId)).data.get("postedByUid", "") == request.auth.uid);
+        // The poster, or the super admin shortlisting for them (Dec 2026) —
+        // same limit, same numbering, same batch.
         allow create: if request.auth != null
-          && get(/databases/$(database)/documents/jobListings/$(jobId)).data.get("postedByUid", "") == request.auth.uid
+          && (isAdmin() || get(/databases/$(database)/documents/jobListings/$(jobId)).data.get("postedByUid", "") == request.auth.uid)
           && slot.matches("^[1-9][0-9]{0,5}$")
           && int(slot) <= shortlistLimit()
           && int(slot) > get(/databases/$(database)/documents/jobListings/$(jobId)).data.get("shortlistCount", 0)
@@ -386,7 +388,7 @@ service cloud.firestore {
         // L8: phone, email and CV go in private/contact (below), never on the
         // application the employer can read; pay only if the candidate chose
         // to show it; contact can't start unlocked.
-        && !request.resource.data.keys().hasAny(["applicantPhone", "applicantEmail", "resumePath", "resumeUrl", "resumeFileName", "contactUnlockedAt", "shortlistSlot", "source"])
+        && !request.resource.data.keys().hasAny(["applicantPhone", "applicantEmail", "resumePath", "resumeUrl", "resumeFileName", "contactUnlockedAt", "shortlistSlot", "source", "actionByAdmin", "actionByUid", "actionAt"])
         && (request.resource.data.get("payVisible", false) == true
             || !request.resource.data.keys().hasAny(["currentPay", "expectedPay"]))
         && request.resource.data.get("hasCv", false) is bool;
@@ -396,7 +398,7 @@ service cloud.firestore {
         || (request.auth != null && resource != null
             && (resource.data.get("applicantUid", "") == request.auth.uid
                 || managesJob(resource.data.get("jobId", ""))));
-      allow update: if isAdmin() || (request.auth != null && !(appStage(resource.data) in ["not_shortlisted", "offer_accepted", "offer_declined", "not_selected", "withdrawn", "closed", "hired"]) && (
+      allow update: if (isAdmin() && adminActionOk()) || (request.auth != null && !(appStage(resource.data) in ["not_shortlisted", "offer_accepted", "offer_declined", "not_selected", "withdrawn", "closed", "hired"]) && (
         // ── Candidate: withdraw; accept an interview (only from invited /
         //    rescheduled); answer an offer (only from offer_sent); or send a
         //    reschedule note without changing the stage.
@@ -431,6 +433,16 @@ service cloud.firestore {
                   && appStage(resource.data) in ["selected", "offer_sent"]
                   && stageHistoryGrewByOne())))
       ));
+
+      // Dec 2026: the super admin changes a stage for the business. The record
+      // of who did it must be true; nobody else can write these fields (they're
+      // in neither list above).
+      function adminActionOk() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(["actionByAdmin", "actionByUid", "actionAt"])
+          || (request.resource.data.get("actionByAdmin", false) == true
+              && request.resource.data.get("actionByUid", "") == request.auth.uid
+              && request.resource.data.get("actionAt", null) == request.time);
+      }
 
       // The job's poster — but not while TIN has taken the job down: that ends
       // their access to its applications, contacts and CVs (storage.rules too)
@@ -479,7 +491,11 @@ service cloud.firestore {
           || (managesJob(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("jobId", ""))
               && contactUnlocked(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data)
               // Consent (Dec 2026): only while the candidate shares their data.
-              && candidateSharesData(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", "")))));
+              && candidateSharesData(get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", ""))
+              // Shortlisted by TIN admin for them: the business itself may not
+              // have done the employer screen yet — no contact until it has.
+              && (get(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("actionByAdmin", false) != true
+                  || employerConsented()))));
         allow create: if isAdmin() || (request.auth != null && docId == "contact"
           && getAfter(/databases/$(database)/documents/jobApplications/$(applicationId)).data.get("applicantUid", "") == request.auth.uid
           && request.resource.data.keys().hasOnly(["applicantPhone", "applicantEmail", "resumePath", "resumeFileName", "createdAt"])

@@ -8,6 +8,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { stageUpdate } from "../utils/applications.js";
+import { withAdminAction } from "../utils/adminAction.js";
 import { normaliseJob } from "../utils/jobModel.js";
 import { ShortlistFullError, planShortlistSlots, shortlistCountOf } from "../utils/shortlist.js";
 import { loadShortlistLimit, writeFirstShortlist } from "./shortlist";
@@ -48,6 +49,7 @@ function toWrite(update) {
     stageHistory: update.stageHistory.map(e => ({ ...e, at: e.at instanceof Date ? Timestamp.fromDate(e.at) : e.at })),
     // L8: contact unlock time must be the server's (firestore.rules).
     ...(update.contactUnlockedAt ? { contactUnlockedAt: serverTimestamp() } : {}),
+    ...(update.actionByAdmin ? { actionAt: serverTimestamp() } : {}),
     updatedAt: serverTimestamp(),
   };
 }
@@ -59,9 +61,12 @@ function toWrite(update) {
 // L10: applications shortlisted for the first time each take a shortlist
 // slot in their own batch (writeFirstShortlist); those over the job's limit
 // are skipped and returned in `overLimit`.
-async function writeStageBatches(apps, stage, byUid, note, jobUpdate = null) {
+async function writeStageBatches(apps, stage, byUid, note, jobUpdate = null, asAdmin = false) {
   const at = new Date();
-  const planned = apps.map(a => ({ app: a, update: stageUpdate(a, stage, "employer", byUid, { note, at }) }));
+  const planned = apps.map(a => {
+    const update = stageUpdate(a, stage, "employer", byUid, { note, at });
+    return { app: a, update: asAdmin ? withAdminAction(update, byUid) : update };
+  });
   const unlocking = planned.filter(x => x.update.contactUnlockedAt);
   let slottedDone = [], overLimit = [], jobShortlistCount = null;
   if (unlocking.length) {
@@ -103,11 +108,11 @@ export function bulkMoveApplications(apps, stage, byUid, note = "") {
 
 // Close a vacancy: the job becomes "filled" or "closed" and the given open
 // applications move to "closed" with the note — one batch for any normal
-// shop (up to 400 applications).
-export function closeVacancy(jobId, jobStatus, appsToClose, byUid, note = "") {
+// shop (up to 400 applications). asAdmin: the super admin closes it for them.
+export function closeVacancy(jobId, jobStatus, appsToClose, byUid, note = "", { asAdmin = false } = {}) {
   return writeStageBatches(appsToClose, "closed", byUid, note, {
     id: jobId, data: { jobStatus, updatedAt: serverTimestamp() },
-  });
+  }, asAdmin);
 }
 
 export function setJobStatus(jobId, jobStatus) {

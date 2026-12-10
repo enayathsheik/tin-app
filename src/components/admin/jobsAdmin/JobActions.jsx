@@ -45,7 +45,7 @@ export function JobActions({ job, businesses = [], onChanged }) {
         <button type="button" className="btn-sm btn-out" style={danger} disabled={busy} onClick={() => open("delete")}>Delete</button>
       </div>
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 11, marginTop: 4 }}>⚠ {error}</div>}
-      {sheet?.kind === "close" && <CloseVacancySheet job={normaliseJob(job.raw)} apps={sheet.apps} employerUid={adminUid()} onClose={() => setSheet(null)} onDone={() => done(false)} />}
+      {sheet?.kind === "close" && <CloseVacancySheet job={normaliseJob(job.raw)} apps={sheet.apps} employerUid={adminUid()} asAdmin onClose={() => setSheet(null)} onDone={() => done(false)} />}
       {sheet?.kind === "delete" && <DeleteSheet job={job} apps={sheet.apps} onClose={() => setSheet(null)} onDone={() => done(true)} />}
       {sheet?.kind === "assign" && <AssignSheet job={job} apps={sheet.apps} businesses={businesses} onClose={() => setSheet(null)} onDone={() => done(false)} />}
     </div>

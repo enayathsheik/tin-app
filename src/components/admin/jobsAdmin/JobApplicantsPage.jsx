@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { loadContacts, resumeLinks } from "../../../lib/jobsAdmin";
 import { applicantExport, applicantRow, jobStateLabel, shortlistText } from "../../../utils/jobsAdmin.js";
+import { movedByAdmin } from "../../../utils/adminAction.js";
 import { stageLabel } from "../../../utils/applications.js";
 import { exportSheets } from "../../../utils/exportExcel";
+import { StageMove } from "./StageMove";
 import { DataTable, Email, Facts, Phone, Pill, ResumeButton } from "./bits";
 import { dash, fmtDate, linkBtn, panel, panelTitle } from "./format";
 
-export function JobApplicantsPage({ job, applications, seekersById, onOpenCandidate, actions }) {
+export function JobApplicantsPage({ job, applications, seekersById, onOpenCandidate, onMoved, actions }) {
   const [contacts, setContacts] = useState({ id: null, map: {}, error: "" });
   const [exp, setExp] = useState({ busy: false, error: "" });
   useEffect(() => {
@@ -64,7 +66,7 @@ export function JobApplicantsPage({ job, applications, seekersById, onOpenCandid
       </div>
       {(contacts.error || exp.error) && <div role="alert" style={{ color: "#b91c1c", fontSize: 12, marginBottom: 6 }}>⚠ {exp.error || contacts.error}</div>}
       {!loaded ? <div style={{ color: "var(--t3)", padding: 16 }}>Loading applicants…</div> : (
-        <DataTable rows={rows} rowKey={r => r.id} empty="No applicants yet." minWidth={1050} columns={[
+        <DataTable rows={rows} rowKey={r => r.id} empty="No applicants yet." minWidth={1160} columns={[
           ["Name", r => (seekersById[r.uid] ? <button type="button" style={linkBtn} onClick={() => onOpenCandidate(r.uid)}>{r.name}</button> : r.name)],
           ["Mobile", r => <Phone value={r.phone} />],
           ["Email", r => <Email value={r.email} />],
@@ -72,7 +74,8 @@ export function JobApplicantsPage({ job, applications, seekersById, onOpenCandid
           ["Role / trade", r => dash(r.roleText)],
           ["Exp. (yrs)", r => dash(r.experienceYears)],
           ["Expected pay", r => dash(r.expectedPay)],
-          ["Stage", r => r.stageLabel],
+          ["Stage", r => <>{r.stageLabel}{movedByAdmin(r.app) && <div style={{ fontSize: 11, color: "#7c3aed" }}>by TIN admin</div>}</>],
+          ["Action", r => <StageMove app={r.app} job={job} onMoved={onMoved} />],
           ["Shortlisted", r => (r.isShortlisted ? <Pill kind="open">Yes</Pill> : "No")],
           ["Applied", r => (r.fromSearch ? <>{fmtDate(r.appliedOn)}<div style={{ fontSize: 11, color: "var(--t3)" }}>found in search</div></> : fmtDate(r.appliedOn))],
           ["Resume", r => <ResumeButton resume={r.resume} />],
