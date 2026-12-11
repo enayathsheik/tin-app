@@ -5,6 +5,8 @@
 //            decision for beta); "verified_business" only if really verified;
 //  - edit:   never changes the status — live stays live, and a job TIN took
 //            down stays down.
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import {
   collection, doc, getDoc, getDocs, limit, orderBy, query,
   serverTimestamp, setDoc, updateDoc, where, writeBatch,
@@ -70,6 +72,7 @@ export async function createJob(user, draft, store) {
   await batch.commit();
   await rememberBusiness(user.uid, draft);
   markJobRole(user.uid, "employer"); // L3 floating buttons
+  track(EVENTS.jobPostCreated, { posted_by: "employer", lane: fields.lane, job_status: "live" });
   return { id: ref.id, status };
 }
 
@@ -94,6 +97,7 @@ export async function createJobForBusiness(adminUid, target, draft, store) {
   });
   addEntitlement(batch, "job_post", target.uid, ref.id, feeInForce(pricing, "jobPostFee"));
   await batch.commit();
+  track(EVENTS.jobPostCreated, { posted_by: "admin_for_business", lane: fields.lane, job_status: "live" });
   return { id: ref.id, status };
 }
 
@@ -110,6 +114,7 @@ export async function createUnassignedJob(adminUid, draft, mode) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  track(EVENTS.jobPostCreated, { posted_by: "admin_tin_careers", lane: draft.lane, job_status: owner.status === "draft" ? "draft" : "live" });
   return { id: ref.id, status: owner.status };
 }
 

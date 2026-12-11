@@ -5,6 +5,8 @@
 // Owner decision: a code alone never opens an old password account — its number
 // was never checked. The old password is asked for once, then the two are
 // joined on the server (functions/phoneAccounts.js).
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import { deleteApp, initializeApp } from "firebase/app";
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -54,6 +56,7 @@ export async function joinOldAccount(password) {
   try { await call("joinPhoneAccount", { oldIdToken }); } catch (e) { throw fail("failed", e); }
   // The empty phone-only account is gone; the old one now has the number.
   const cred = await signInWithEmailAndPassword(auth, phoneToSyntheticEmail(phone), password);
+  track(EVENTS.login, { method: "phone_otp_password" });
   const profile = await getUserProfile(cred.user.uid);
   return profile ? { ...profile, uid: cred.user.uid } : null;
 }
@@ -73,6 +76,7 @@ export async function createSkilledAccount(f) {
   } catch (e) {
     console.error("[skilled] handle not claimed:", e);
   }
+  track(EVENTS.signUp, { method: "phone_otp", account_type: account.role });
   return account;
 }
 

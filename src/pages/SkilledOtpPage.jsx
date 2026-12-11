@@ -1,6 +1,8 @@
 // Skilled workers: sign up (/signup/skilled) and log in on a new phone
 // (/login/otp) with a one-time code. One question per screen, big buttons,
 // Hindi first. Screens use src/lib/otp only, so the SMS provider can change.
+import { track } from "../lib/analytics";
+import { EVENTS } from "../utils/analytics.js";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -61,7 +63,7 @@ export function SkilledOtpPage({ login = false, user, pendingPath, onSignedUp, o
   };
   const goOn = async () => {
     const r = await afterOtp();
-    if (r.next === "in") landed(r.profile);
+    if (r.next === "in") { track(EVENTS.login, { method: "phone_otp" }); landed(r.profile); }
     else setStep(r.next === "join" ? "join" : r.next === "password" ? "password" : "name");
   };
 

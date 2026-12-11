@@ -1,3 +1,5 @@
+import { track } from "../lib/analytics";
+import { EVENTS } from "../utils/analytics.js";
 import { useEffect, useState } from "react";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { getDocs, query, collection, where, addDoc, serverTimestamp } from "firebase/firestore";
@@ -150,6 +152,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
       if (mode === "login") {
         // LOGIN — role loaded from Firebase automatically
         const cred = await signInWithEmailAndPassword(auth, emailToUse, passToUse);
+        track(EVENTS.login, { method: phoneDigits ? "phone" : "email" });
         const isAdminEmail = emailToUse.toLowerCase() === "enayathsheik@gmail.com";
         const profile = await getUserProfile(cred.user.uid);
         if (profile) {
@@ -163,6 +166,7 @@ export function LoginPage({ onLogin, onCreateAccount, onOtpLogin }) {
       } else {
         // REGISTER — role selection matters here
         const cred = await createUserWithEmailAndPassword(auth, emailToUse, passToUse);
+        track(EVENTS.signUp, { method: isMobileSignup ? "phone" : "email", account_type: role });
         const ud = {
           name: name || emailToUse.split("@")[0],
           email: emailToUse,

@@ -1,6 +1,8 @@
 // Job applications: apply, candidate replies, employer stage moves, and
 // opening CVs with a live access check (no permanent links for new CVs).
 // Rules: firestore.rules jobApplications + storage.rules resumes/.
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import {
   collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch, Timestamp,
 } from "firebase/firestore";
@@ -69,6 +71,7 @@ export async function submitApplication(user, job, profile, { message = "", cvCh
   batch.set(contactDocRef(appId), { ...applicationContact(profile), ...cv, createdAt: serverTimestamp() });
   await batch.commit();
   markJobRole(user.uid, "seeker"); // L3 floating buttons
+  track(EVENTS.jobApplied, { job_id: jobId, lane: raw.lane || "professional", cv: cvChoice });
   return appId;
 }
 
@@ -128,6 +131,7 @@ export async function moveApplication(app, stage, by, byUid, opts = {}) {
   // L10: a first shortlist also takes a shortlist slot (same batch).
   if (update.contactUnlockedAt) {
     const slot = await writeFirstShortlist(app, toWrite);
+    track(EVENTS.shortlistMade, { source: "pipeline", by: opts.asAdmin ? "admin" : "employer", count: 1 });
     return { ...app, ...update, shortlistSlot: slot, _jobShortlistCount: slot };
   }
   await updateDoc(doc(db, "jobApplications", app.id), toWrite);

@@ -45,6 +45,7 @@ import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { FEATURES, isPageEnabled, needsDirectory, usesEmployerMenus } from "./data/features";
 import { FloatingJobActions } from "./components/jobs/FloatingJobActions";
+import { trackPage } from "./lib/analytics";
 
 export default function App() {
   const navigate = useNavigate();
@@ -244,6 +245,12 @@ export default function App() {
   // Check if accessing admin panel via URL hash
   const isAdminRoute = typeof window !== "undefined" && window.location.hash === "#admin";
   const [showAdminLogin, setShowAdminLogin] = useState(isAdminRoute);
+
+  // Google Analytics page views (lib/analytics.js) on every route or in-page
+  // screen change — this is a single-page app. No personal data: see
+  // utils/analytics.js. Waits for sign-in to settle so "/" isn't logged first.
+  const gaScreen = !user && showAdminLogin ? "admin_login" : !user && showLoginPage ? "login" : location.pathname === "/" ? page : "";
+  useEffect(() => { if (!authLoading) trackPage(location.pathname, gaScreen); }, [authLoading, location.pathname, gaScreen]);
 
   if (authLoading) return <><style>{G}</style><div style={{height:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#f4f5f7",flexDirection:"column",gap:12}}><div style={{fontFamily:"'Barlow Condensed'",fontWeight:800,fontSize:28,color:"var(--acc)"}}>TIN</div><div style={{fontSize:13,color:"#080808"}}>Loading...</div></div></>;
   if (!user && showAdminLogin) return <><style>{G}</style><div className={"light"} style={{background:"#f4f5f7",minHeight:"100vh"}}><AdminLoginPage onAdminLogin={(u) => { setUser(u); navigate("/"); setPage("admin"); setShowAdminLogin(false); }} /></div></>;

@@ -2,6 +2,8 @@
 // shortlistCandidate Cloud Function. Every filter is in the query; the rules
 // allow employer accounts only people on search, 20 at a time
 // (firestore.rules jobProfiles, indexes in firestore.indexes.json).
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../firebase/config";
@@ -69,6 +71,7 @@ export class ShortlistError extends Error {
 export async function shortlistFromSearch(jobId, candidateUid) {
   try {
     const res = await httpsCallable(functions, "shortlistCandidate", { timeout: 65000 })({ jobId, candidateUid });
+    if (res.data?.status === "shortlisted") track(EVENTS.shortlistMade, { source: "search", count: 1 });
     return res.data;
   } catch (e) {
     console.error("[find-candidates] shortlist failed:", e?.code, e?.message);

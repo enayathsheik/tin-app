@@ -3,6 +3,8 @@
 // jobApplications (employer branch: employer stages, timeline grows by one,
 // never out of a closed stage). Bulk + close use batched writes, so a batch
 // either fully passes those rules or changes nothing.
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import {
   collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
@@ -99,6 +101,7 @@ async function writeStageBatches(apps, stage, byUid, note, jobUpdate = null, asA
     }
     await batch.commit();
   }
+  if (slottedDone.length) track(EVENTS.shortlistMade, { source: "bulk", by: asAdmin ? "admin" : "employer", count: slottedDone.length });
   const result = [...slottedDone, ...updated].map(({ app, update }) => ({ ...app, ...update }));
   result.overLimit = overLimit.map(x => x.app);
   result.jobShortlistCount = jobShortlistCount;

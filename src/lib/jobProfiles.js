@@ -1,5 +1,7 @@
 // Candidate job profile reads/writes (jobProfiles/{uid} shareable +
 // jobProfilesPrivate/{uid} owner-only). Shapes: src/utils/jobProfile.js.
+import { track } from "./analytics";
+import { EVENTS } from "../utils/analytics.js";
 import { deleteField, doc, getDoc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "../firebase/config";
@@ -51,6 +53,7 @@ export async function saveJobProfile(uid, profile, { isNew = false } = {}) {
   await batch.commit();
   markJobRole(uid, "seeker"); // L3 floating buttons
   if (isNew) await recordProfileEntitlement(uid);
+  if (isNew) track(EVENTS.jobseekerProfileRegistered, { lane: pub.lane || "" });
 }
 
 // A1: save only the "Let employers find and call me" answer on an existing
