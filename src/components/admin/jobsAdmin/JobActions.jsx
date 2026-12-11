@@ -1,6 +1,7 @@
 // Super admin actions on any job: edit (the employers' own form), pause /
 // resume / filled / close / reopen (the Employer Desk's own logic), delete (admin only in firestore.rules), and for TIN's own jobs
-// "Go live" (drafts) and "Assign to business" (unassigned).
+// "Go live" (drafts) and "Assign to business" (unassigned). Live jobs: Share
+// / poster (the same ShareJobButton employers use; drafts never get it).
 import { useState } from "react";
 import { loadApplicants } from "../../../lib/applications";
 import { setJobStatusAsAdmin } from "../../../lib/jobLog";
@@ -12,6 +13,7 @@ import { normaliseJob } from "../../../utils/jobModel.js";
 import { adminJobActions } from "../../../utils/jobsAdmin.js";
 import { CloseVacancySheet } from "../../jobs/desk/CloseVacancySheet";
 import { Sheet } from "../../jobs/desk/Sheet";
+import { ShareJobButton } from "../../jobs/ShareJobButton";
 
 const btn = { padding: "4px 10px" };
 const danger = { ...btn, color: "#b91c1c", borderColor: "#fecaca" };
@@ -46,6 +48,7 @@ export function JobActions({ job, businesses = [], onEdit, onChanged }) {
         {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#1d4ed8" }} disabled={busy} onClick={() => open("filled")}>Filled</button>}
         {can.close && <button type="button" className="btn-sm btn-out" style={{ ...btn, color: "#b45309" }} disabled={busy} onClick={() => open("closed")}>Close</button>}
         {can.reopen && <button type="button" className="btn-sm btn-out" style={btn} disabled={busy} onClick={() => status("live", "reopened")}>Reopen</button>}
+        {job.state === "open" && <ShareJobButton job={normaliseJob(job.raw)} label="Share / poster" className="btn-sm btn-out" style={btn} />}
         <button type="button" className="btn-sm btn-out" style={danger} disabled={busy} onClick={() => open("delete")}>Delete</button>
       </div>
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 11, marginTop: 4 }}>⚠ {error}</div>}
